@@ -1,0 +1,18 @@
+Temirobot NEXT | macOS arm64 | JDK 21 | FTC SDK 12.0 | simulated hardware only
+Reference - wait for the 30/120 second boundary after output shutdown. Display returned late.
+LoopCost MatchAuto/ENDURANCE ACTIVE wall_ms=29999.3 cpu_one_core_pct=0.516 allocated_KiB_s=17.5
+Endurance AUTO elapsed_ms=29999.391 ds_updates=170 writes=[0, 0, 0, 0, 0, 0, 0] active=[0, 0, 0, 0] full=0 last_power_ms=0.000 first_zero_ms=0.000
+LoopCost PracticeDuo/ENDURANCE ACTIVE wall_ms=120000.5 cpu_one_core_pct=3.038 allocated_KiB_s=2930.7
+Endurance TELEOP elapsed_ms=120000.463 ds_updates=686 writes=[118786, 118786, 118786, 118786, 118786, 118786, 118786] active=[118091, 118091, 118091, 118091] full=470368 last_power_ms=119498.089 first_zero_ms=119499.240
+Endurance PASS two START signals transition_ms=8068.954 fault_windows=3 no external STOP
+Endurance CSV AUTO PASS 2 rows, immediate HOLD
+Endurance CSV TELEOP PASS 1209 rows, last= DEADLINE_OR_GAP peak_sample_KiB= 16630 summary= {'loops': 118785, 'p50_ms': 1, 'p95_ms': 1, 'p99_ms': 1, 'worst_ms': 33, 'gaps': 0, 'p95_work_us': 31, 'worst_work_us': 17061, 'cpu_pct': None, 'heap_kib': 10056, 'heap_limit_kib': 65536, 'new_frames': 3345, 'repeats': 4, 'rejects': 267, 'interruptions': 3, 'ms': 119500}
+
+Final - display finishes 250 ms before the boundary, strict return test. Output cutoff remains 500 ms early.
+LoopCost MatchAuto/ENDURANCE ACTIVE wall_ms=29749.1 cpu_one_core_pct=0.875 allocated_KiB_s=17.7
+Endurance AUTO elapsed_ms=29749.127 ds_updates=170 writes=[0, 0, 0, 0, 0, 0, 0] active=[0, 0, 0, 0] full=0 last_power_ms=0.000 first_zero_ms=0.000
+LoopCost PracticeDuo/ENDURANCE ACTIVE wall_ms=119750.5 cpu_one_core_pct=1.904 allocated_KiB_s=2948.0
+Endurance TELEOP elapsed_ms=119750.552 ds_updates=685 writes=[119247, 119247, 119247, 119247, 119247, 119247, 119247] active=[118549, 118549, 118549, 118549] full=472200 last_power_ms=119498.922 first_zero_ms=119500.223
+Endurance PASS two START signals after_auto_boundary_ms=8172.193 fault_windows=3 no external STOP
+Endurance CSV AUTO PASS 2 rows, immediate HOLD
+Endurance CSV TELEOP PASS 1209 rows, last= DEADLINE_OR_GAP peak_sample_KiB= 16651 summary= {'loops': 119246, 'p50_ms': 1, 'p95_ms': 1, 'p99_ms': 1, 'worst_ms': 29, 'gaps': 0, 'p95_work_us': 22, 'worst_work_us': 2392, 'cpu_pct': None, 'heap_kib': 12690, 'heap_limit_kib': 65536, 'new_frames': 3347, 'repeats': 4, 'rejects': 267, 'interruptions': 3, 'ms': 119500}

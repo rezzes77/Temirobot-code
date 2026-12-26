@@ -43,7 +43,7 @@ public final class LifecycleContract {
         Driver.class,MatchAuto.class,PracticeDrive.class,PracticeManual.class,PracticeDuo.class);
     private enum Trial { CANCEL_INIT, IDLE, STOP_DURING_WRITE, LOST_RADIO, LOST_PAD, VETO, FAIL_WRITE,
         MISSING_CAMERA, LATE_INIT, ZERO_FAILED, REHEARSAL, VIEW, TRACE, STOP_CAMERA_FAILURE, CADENCE }
-    private static final class Storage extends ContextWrapper {
+    static final class Storage extends ContextWrapper {
         final File folder;
         Storage(File folder) { super(null); this.folder=folder; }
         @Override public File getExternalFilesDir(String type) { return folder; }

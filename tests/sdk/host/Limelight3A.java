@@ -12,6 +12,8 @@ public final class Limelight3A implements HardwareDevice {
     public static final String HOST_MARKER="TEMIROBOT_MOCK_CAMERA_OUTSIDE_APK";
     private final boolean tags,failStop;
     private boolean running;
+    private LLResult cached;
+    public boolean offline,frozen,wrongSlot;
     public int starts,stops,reads;
     public Limelight3A(boolean tags,boolean failStop) {
         this.tags=tags; this.failStop=failStop;
@@ -22,17 +24,18 @@ public final class Limelight3A implements HardwareDevice {
     }
     public void setPollRateHz(int hz) { if (hz!=30) throw new AssertionError("unexpected rate"); }
     public boolean isRunning() { return running; }
-    public boolean isConnected() { return running; }
+    public boolean isConnected() { return running && !offline; }
     public void stop() {
         if (!running) throw new AssertionError("duplicate close");
         running=false; stops++;
         if (failStop) throw new IllegalStateException("simulated stop failure");
     }
     public LLResult getLatestResult() {
-        if (!running) throw new AssertionError("read after close");
+        if (!isConnected()) throw new AssertionError("read without connection");
+        if (frozen && cached!=null) return cached;
         try {
             int n=++reads;
-            JSONObject row=new JSONObject().put("pID",tags?2:1).put("ts",10000L+n*33L)
+            JSONObject row=new JSONObject().put("pID",wrongSlot?0:tags?2:1).put("ts",10000L+n*33L)
                     .put("v",1).put("pipelineType",tags?"Fiducial":"Python").put("cl",5).put("tl",12);
             if (tags) {
                 JSONArray a=new JSONArray();
@@ -46,7 +49,8 @@ public final class Limelight3A implements HardwareDevice {
                 p[8]=320; p[9]=240; p[10]=1; p[13]=1; p[31]=-n;
                 row.put("PythonOut",new JSONArray(p));
             }
-            return LLResult.parse(row);
+            cached=LLResult.parse(row);
+            return cached;
         } catch (Exception ex) { throw new AssertionError(ex); }
     }
     public Manufacturer getManufacturer() { return Manufacturer.Unknown; }

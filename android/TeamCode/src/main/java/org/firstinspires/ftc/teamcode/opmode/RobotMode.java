@@ -78,8 +78,11 @@ abstract class RobotMode extends LinearOpMode implements Session.Source, OutputG
             }
             if (isStopRequested() || !isStarted()) return;
             hardEnd=start+Controller.periodMs(mode);
+            // Leave half the output stop reserve for SDK return. No late display-only
+            // wait until the exact match boundary. This never extends a command lease.
+            long displayEnd=hardEnd-hub.p.stopMarginMs/2;
             if (mode==Mode.INSPECT) {
-                while (opModeIsActive() && nowMs()<hardEnd) { initScreen(); IdleBudget.passive(this); }
+                while (opModeIsActive() && nowMs()<displayEnd) { initScreen(); IdleBudget.passive(this); }
                 return;
             }
             if (!locked) choice=Plan.HOLD;
@@ -129,7 +132,7 @@ abstract class RobotMode extends LinearOpMode implements Session.Source, OutputG
                 if (c.halt) {
                     session.close();
                     finishLog();
-                    while (opModeIsActive() && nowMs()<hardEnd) {
+                    while (opModeIsActive() && nowMs()<displayEnd) {
                         if (due(nowMs())) {
                             telemetry.addData("STOP",c.reason);
                             telemetry.addData("Run",run+" failed zero writes "+guard.zeroFailures);

@@ -82,12 +82,17 @@ def classpath(out):
     return os.pathsep.join(result)
 
 
+def prepare_android():
+    """Only the FIRST public debug signing fixture. No desktop-test libraries."""
+    return ensure(KEY, KEY_INFO, True)
+
+
 def prepare():
-    for name, info in LIBS.items():
-        ensure(CACHE/name, info, True)
-    ensure(KEY, KEY_INFO, True)
     if sys.version_info[:2] != (3, 11):
         raise RuntimeError("Для фиксации пакетов используйте Python 3.11")
+    for name, info in LIBS.items():
+        ensure(CACHE/name, info, True)
+    prepare_android()
     venv = ROOT/".venv"
     python = venv/"bin/python"
     if not python.exists():

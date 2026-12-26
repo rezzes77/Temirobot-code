@@ -13,7 +13,7 @@ import time
 import traceback
 import zipfile
 
-from deps import ROOT, CACHE, DESKTOP, LIBS, KEY, KEY_INFO, classpath, digest, ensure, prepare
+from deps import ROOT, CACHE, DESKTOP, LIBS, KEY, KEY_INFO, classpath, digest, ensure, prepare, prepare_android
 
 WORK=ROOT/".verify"
 JAVA=ROOT/"android/TeamCode/src/main/java/org/firstinspires/ftc/teamcode"
@@ -112,13 +112,13 @@ def replay(out):
     print("Replay PASS seed=20261296",digest(traces[0]))
 
 
-def sdk(out,compare=False):
+def sdk(out,experiment=None):
     cp=classpath(out)
     main=sorted(JAVA.rglob("*.java"))
     tests=sorted((ROOT/"android/TeamCode/src/test/java").rglob("*.java"))
     contracts=sorted((ROOT/"tests/sdk").glob("*.java"))
     run(*JAVAC,"-cp",cp,"-d",out,*main,*tests,ROOT/"tests/mechanisms/Fixture.java",*contracts)
-    if contracts and not compare:
+    if contracts and not experiment:
         run("java","-ea","-cp",str(out)+os.pathsep+cp,"tests.sdk.HubContract")
         run("java","-ea","-Xms24m","-Xmx48m","-XX:+UseSerialGC","-XX:ActiveProcessorCount=2",
             "-cp",str(out)+os.pathsep+cp,"tests.sdk.InputCost")
@@ -127,7 +127,7 @@ def sdk(out,compare=False):
         run("java","-ea","-cp",str(out)+os.pathsep+cp,
             "org.firstinspires.ftc.teamcode.camera.VisionJournalTest")
     print("TeamCode files",len(main),"SDK test classes",len(tests))
-    if not compare:
+    if not experiment:
         run("java","-ea","-cp",str(out)+os.pathsep+cp,"org.junit.runner.JUnitCore",
             "org.firstinspires.ftc.teamcode.SdkContractTest","org.firstinspires.ftc.teamcode.camera.TagAdapterTest")
     # Compile the OpModes and API contracts above against unmodified FTC and Android classes.
@@ -136,7 +136,13 @@ def sdk(out,compare=False):
     host.mkdir()
     actual=str(out)+os.pathsep+cp
     run(*JAVAC,"-cp",actual,"-d",host,*sorted((ROOT/"tests/sdk/host").glob("*.java")))
-    if compare:
+    if experiment=="endurance":
+        run("java","-ea","-Xms16m","-Xmx64m","-XX:ActiveProcessorCount=2","-cp",str(host)+os.pathsep+actual,
+            "tests.sdk.Endurance",host/"endurance",timeout=210)
+        from endurance import verify
+        verify(host/"endurance")
+        return
+    if experiment=="loopcost":
         import loopcost
         loopcost.compare(out,host,actual)
         return
@@ -271,7 +277,8 @@ def main():
     stages=["layout","jvm","python","legacy","sdk","vision","stress","replay","simulator"]
     android_stages=["projects","tasks","assemble","unit","lint"]
     parser.add_argument("target",nargs="?",default="check",
-        choices=stages+android_stages+["check","all","prepare","android","pack","simulate","duration","loopcost"])
+        choices=stages+android_stages+["check","all","prepare","prepare-android","android","pack",
+                                      "simulate","duration","loopcost","endurance"])
     parser.add_argument("options",nargs="*",help="stress [count [seed [new-trace.csv]]] or duration [count [UTC-stop]]")
     args=parser.parse_args()
     if args.options and (args.target not in ("stress","duration") or
@@ -290,9 +297,11 @@ def main():
         core=dest/"core";core.mkdir()
         adapter=dest/"sdk";adapter.mkdir()
         actions={
+            "prepare-android":prepare_android,
             "simulate":lambda:simulate(core), "simulator":simulator,
             "replay":lambda:replay(core), "prepare":prepare, "layout":menu, "jvm":lambda:jvm(core),
-            "sdk":lambda:sdk(adapter), "loopcost":lambda:sdk(adapter,True), "stress":lambda:stress(core,args.options),
+            "sdk":lambda:sdk(adapter), "loopcost":lambda:sdk(adapter,"loopcost"), "stress":lambda:stress(core,args.options),
+            "endurance":lambda:sdk(adapter,"endurance"),
             "duration":lambda:duration(core,args.options),
             "python":python_tests, "legacy":legacy, "vision":lambda:vision(dest),
             "projects":lambda:gradle("projects"), "tasks":lambda:gradle("tasks","--all","--warning-mode","all"),
@@ -309,7 +318,7 @@ def main():
             with path.open("w",encoding="utf-8",buffering=1) as stream, redirect_stdout(stream),redirect_stderr(stream):
                 print("stage",name,platform.system(),platform.machine(),sys.version.split()[0])
                 try:
-                    if name not in ("prepare","python","pack","layout"):
+                    if name not in ("prepare","prepare-android","python","pack","layout"):
                         if not (shutil.which("java") and shutil.which("javac")):
                             raise FileNotFoundError("Нужен JDK 21")
                         run("javac","-version")
@@ -341,6 +350,7 @@ def main():
                             "DuoTest PASS","DuoRehearsalTest PASS","BoundaryTest PASS","CrewLabTest PASS","RecorderTest","InventoryProofTest","NavigationTest","NavigationBench",
                             "DurationLog PASS","Durability PASS","DiagnosticsTest PASS","us=n/","wall_s=","WheelAgreementTest","StrategyTest","FieldTest","MatchSuite",
                             "Lifecycle PASS","Lifecycle CSV PASS","Model comparison PASS","Duo lessons PASS",
+                            "Stroke PASS","Stroke CSV PASS","Endurance ","LoopCost comparison PASS",
                             "Duo offline lessons PASS","Board input contracts PASS","Simulator JAR PASS","Paired smoke PASS",
                             "PASS BIOBUZZ","RulesTest","SeasonOracle PASS","Black9 PASS","Ran ","SOURCE ZIP")):
                         print(" ",row)
