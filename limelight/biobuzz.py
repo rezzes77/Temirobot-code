@@ -1,4 +1,4 @@
-"""Temirobot NEXT · BB26.2 · standalone Limelight 3A SnapScript, unmirrored BGR.
+"""Temirobot NEXT · BB26.3 · standalone Limelight 3A SnapScript, unmirrored BGR.
 P=1 POLLEN, R=2 red NECTAR, B=3 blue NECTAR. No motor, network or filesystem APIs.
 """
 import cv2
@@ -32,18 +32,31 @@ def _masks(hsv, info=None):
     # Only pay for a background estimate if blue occupies a large part of the view.
     # A small grid keeps this independent of the number of contours in carpet texture.
     if cv2.countNonZero(blue) > .16*blue.size:
-        grid = hsv[::12,::12,1][blue[::12,::12] != 0]
-        if grid.size >= 9:
-            background = int(np.median(grid))
-            if background >= 234:
-                # Highly saturated carpet: look for a less saturated shell, flag ambiguity.
-                blue = cv2.inRange(hsv,(102,143,46),(138,background-20,255))
+        sample = hsv[::12,::12][blue[::12,::12] != 0]
+        if len(sample) >= 9:
+            _, sat, value = map(int, np.median(sample, axis=0))
+            if sat >= 222 and info is not None:
+                info[0] |= 4
+            if sat >= 243:
+                # Very saturated carpet. Reject its visible texture before grouping.
+                blue = cv2.inRange(hsv, (102,143,46), (138,sat-14,255))
                 blue = cv2.morphologyEx(blue,cv2.MORPH_OPEN,_CLEAN)
-                if info is not None:
-                    info[0] |= 4
             else:
-                threshold = min(235,max(155,background+16))
-                blue = cv2.inRange(hsv,(102,threshold,35),(138,255,255))
+                if sat < 201:
+                    step = 12 if sat < 185 or value < 105 else 8
+                    blue = cv2.inRange(hsv, (102,max(146,sat+step),36), (138,255,255))
+                    kernel = _CLEAN
+                else:
+                    # Remove a carpet band using the spread on the same grid. Retain
+                    # brightness differences even for shells with similar saturation.
+                    deviations = np.abs(sample[:,1].astype(np.int16)-sat)
+                    ds = max(9, min(22, 3*int(np.median(deviations))))
+                    dv = max(24,round(.22*value))
+                    carpet = cv2.inRange(hsv,(102,sat-ds,value-dv),(138,sat+ds,value+dv))
+                    blue = cv2.subtract(blue,carpet)
+                    kernel = _HOLES
+                blue = cv2.morphologyEx(blue,cv2.MORPH_OPEN,_KERNEL)
+                blue = cv2.morphologyEx(blue,cv2.MORPH_CLOSE,kernel)
     return yellow, red, blue
 
 
@@ -61,12 +74,16 @@ def _features(hsv, contour, x, y, r, w, h, area):
     high, low = max(v1,v2,w1,w2,c), min(v1,v2,w1,w2,c)
     shade = (high-low) / max(15,high)
     evidence = .35  # unresolved at distance; don't require visible holes on a tiny silhouette
-    if r >= 12 and aspect >= .55 and fill >= .47 and circ >= .43:
+    if aspect >= .55 and fill >= .47 and circ >= .43:
         span = int(r*.56)
         center = hsv[v-span:v+span+1,u-span:u+span+1,2]
-        patch = cv2.resize(center,(19,19),interpolation=cv2.INTER_AREA)
-        holes = cv2.morphologyEx(patch,cv2.MORPH_BLACKHAT,_HOLES)
-        evidence = int(holes[2:17,2:17].max()) / max(15,int(patch.max()))
+        mean, deviation = cv2.meanStdDev(center)
+        if deviation[0,0] < 0.14*mean[0,0]:
+            evidence = 0.  # a narrow stripe across a flat disk can fool five samples
+        elif r >= 12:
+            patch = cv2.resize(center,(19,19),interpolation=cv2.INTER_AREA)
+            holes = cv2.morphologyEx(patch,cv2.MORPH_BLACKHAT,_HOLES)
+            evidence = int(holes[2:17,2:17].max()) / max(15,int(patch.max()))
     return aspect, fill, circ, shade, min(1., r/15.), min(1., area/(w*h)), evidence
 
 
@@ -164,12 +181,24 @@ def _detect(frame, morph=False, scoring=_quality, collect=None, split=SPLIT):
             margin = max(2.,radius*.57+1)
             if radius < MIN_RADIUS or radius > .28*width or not (margin <= x < width-margin and margin <= y < height-margin):
                 continue
+            # A thin colored ring may have the same outer contour as a full disk.
+            u, v, span = round(x), round(y), int(radius*.54)
+            core = mask[v-span:v+span+1,u-span:u+span+1]
+            if cv2.countNonZero(core) < 0.25*core.size:
+                continue
             features = _features(hsv,cnt,x,y,radius,w,h,area)
             if collect is not None:
                 collect.append((color,x,y,radius,features))
             q = scoring(features)
-            if q >= .5 and not (flags & 4 and color == 3 and radius < 4.2):
-                found.append((color,x,y,radius,q,cnt))
+            if q < .5 or (flags & 4 and color == 3 and (radius < 4.2 or q < 0.73)):
+                continue
+            if color == 3 and radius >= 6 and features[1] < .84:
+                # Blend contour moments with the enclosing circle to reduce shadow bias.
+                m = cv2.moments(cnt)
+                x = .45*x + .55*m['m10']/m['m00']
+                y = .45*y + .55*m['m01']/m['m00']
+                radius = .40*radius + .60*(area/3.141593)**.5
+            found.append((color,x,y,radius,q,cnt))
     if len(found) > MAX_DETECTIONS:
         flags |= 1
     found.sort(key=lambda a: a[3]*a[4], reverse=True)
@@ -216,6 +245,9 @@ def _packet(seq, found, flags, w, h, work_w, work_h):
 def runPipeline(image, llrobot):
     global _seq, _previous, _dims
     _seq = _seq % 1000000 + 1
+    if not isinstance(image, np.ndarray) or image.ndim < 2:
+        _previous, _dims = [], None
+        return _NONE, np.zeros((60,80,3),np.uint8), _packet(_seq, [], 2, 80, 60, 80, 60)
     h,w = image.shape[:2]
     if w < 80 or h < 60 or w > 4096 or h > 4096 or len(image.shape)!=3 or image.shape[2]!=3 or image.dtype!=np.uint8:
         _previous = []
@@ -223,6 +255,8 @@ def runPipeline(image, llrobot):
     if _dims != (w,h):
         _previous = []
         _dims = (w,h)
+    if DRAW and (not image.flags.c_contiguous or not image.flags.writeable):
+        image = image.copy()
     frame = image
     if w > WORK_WIDTH:
         frame = cv2.resize(image, (WORK_WIDTH, max(1,round(h*WORK_WIDTH/w))), interpolation=cv2.INTER_AREA)
@@ -247,7 +281,7 @@ def runPipeline(image, llrobot):
             cv2.circle(image,(px,py),radius,_COLORS[code],2)
             cv2.putText(image,_NAME[code]+' '+str(int(q*100)),(max(0,px-radius),max(12,py-radius-3)),
                         cv2.FONT_HERSHEY_SIMPLEX,.39,_COLORS[code],1)
-        text = 'BB26.2  P%d R%d B%d  #%d' % (data[10],data[11],data[12],_seq)
+        text = 'BB26.3  P%d R%d B%d  #%d' % (data[10],data[11],data[12],_seq)
         if flags & 3:
             text += ' LIMIT'
         elif flags & 4:

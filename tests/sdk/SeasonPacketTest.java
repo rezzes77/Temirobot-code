@@ -8,6 +8,7 @@ import java.util.Arrays;
 import org.firstinspires.ftc.teamcode.camera.LimelightManager;
 import org.firstinspires.ftc.teamcode.config.LimelightConfig;
 import org.firstinspires.ftc.teamcode.config.LimelightConfig.Mode;
+import org.firstinspires.ftc.teamcode.rules.BioBuzz.Element;
 import org.firstinspires.ftc.teamcode.vision.AprilTagLocalization;
 import org.firstinspires.ftc.teamcode.vision.ColorDetections;
 import org.firstinspires.ftc.teamcode.vision.FrameGate.State;
@@ -51,17 +52,24 @@ public final class SeasonPacketTest {
         }
     }
 
-    private static void stream(String path) throws Exception {
+    private static void stream(String path,boolean carpet) throws Exception {
         Fake f=new Fake();
         LimelightManager m=new LimelightManager(f,CONFIG,Mode.COLORS);
         expect(m.start(),"stream");
         int n=0, limited=0, warmed=0, good=0, seen=0;
+        int labels=0, strictHits=0, strictPredictions=0;
         boolean warming=true;
         long t=10_000L;
         try (BufferedReader input=Files.newBufferedReader(Paths.get(path))) {
             String line;
             while ((line=input.readLine())!=null) {
                 JSONObject row=new JSONObject(line);
+                // Test labels stay outside LLResult and are never available to the application.
+                JSONArray truth=carpet ? (JSONArray)row.remove("testTruth") : null;
+                if (carpet) {
+                    expect(truth.length()<=1,"single target evaluation");
+                    labels+=truth.length();
+                }
                 f.set(row);
                 double[] p=f.result.getPythonOutput();
                 expect(p.length==32 && p[0]==7602 && p[31]==-p[1],"signature and end guard");
@@ -78,6 +86,10 @@ public final class SeasonPacketTest {
                     ColorDetections c=m.display(t);
                     expect(c!=null && c.total==p[2] && c.visible()==p[13] && !c.compact,"count "+n);
                     expect(m.freshEvidence(t)==(c.complete() && c.total>0 && row.getInt("v")==1),"gate");
+                    if (carpet && m.freshEvidence(t)) {
+                        strictPredictions+=c.visible();
+                        if (truth.length()==1 && matchesBlue(c,truth.getJSONArray(0))) strictHits++;
+                    }
                     expect(!m.freshEvidence(t+1),"one tick only");
                     expect(m.age(t)>=17 && m.age(t)<CONFIG.maxAgeMs,"capture age");
                     for (int i=0;i<c.visible();i++) {
@@ -98,10 +110,26 @@ public final class SeasonPacketTest {
                 n++;
             }
         } finally { m.close(); }
-        expect(m.freshFrames()==good && warmed+limited+good==n && n>=1200 && seen>=1500,"sample size");
+        expect(m.freshFrames()==good && warmed+limited+good==n && n==(carpet?2160:1296)
+                && seen>=(carpet?900:1500),"sample size");
         expect(f.reads==n && m.receiveHz()>10 && m.receiveHz()<15 && f.stops==1,"counters");
-        System.out.println("Season stream frames="+n+" accepted="+good+" warm="+warmed+
-                " limit="+limited+" observations="+seen+" newHz="+m.receiveHz());
+        if (carpet) expect(labels==1560 && strictHits>=1000 && strictPredictions-strictHits<=30,"strict recall");
+        System.out.println((carpet?"Carpet":"Season")+" stream frames="+n+" accepted="+good+" warm="+warmed+
+                " limit="+limited+" observations="+seen+" newHz="+m.receiveHz()+
+                (carpet?" gatedTP="+strictHits+" FP="+(strictPredictions-strictHits)+" FN="+(labels-strictHits):""));
+    }
+
+    private static boolean matchesBlue(ColorDetections frame,JSONArray label) throws Exception {
+        expect(label.getInt(0)==3,"blue truth");
+        double radius=label.getDouble(3);
+        for (int j=0;j<frame.visible();j++) {
+            ColorDetections.Detection item=frame.at(j);
+            double r=item.diameterPx/2;
+            if (item.type==Element.BLUE_NECTAR && r>=.60*radius && r<=1.45*radius &&
+                    Math.hypot(item.xPx-label.getDouble(1),item.yPx-label.getDouble(2))<=Math.max(2.5,.4*radius))
+                return true;
+        }
+        return false;
     }
 
     private static JSONObject frame(int seq) throws Exception {
@@ -314,8 +342,9 @@ public final class SeasonPacketTest {
         faults();
         tags();
         consistency();
-        if (args.length>0) stream(args[0]);
+        if (args.length>0) stream(args[0],false);
         if (args.length>1) pixels(args[1]);
+        if (args.length>2) stream(args[2],true);
         System.out.println("SeasonPacketTest PASS assertions="+assertions);
     }
 }

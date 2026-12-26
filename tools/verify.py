@@ -178,6 +178,9 @@ def vision(out):
     run(PY,"-B","tools/vision/field_eval.py","--self-test")
     colors=out/"season-colors.jsonl"
     run(PY,"-B","tools/vision/season_eval.py","--check","--packets",colors)
+    carpet=out/"carpet.jsonl"
+    run(PY,"-B","tools/vision/carpet_eval.py","--check","--baseline",
+        "tests/vision/reference/bb262.py","--packets",carpet)
     tags=out/"tags.jsonl"
     run(PY,"-B","tools/vision/tag_bench.py","--check","--packets",tags)
     packets=out/"limelight9.jsonl"
@@ -186,7 +189,7 @@ def vision(out):
     run(*JAVAC,"-cp",cp,"-d",out,JAVA/"vision/LimelightBalls.java",ROOT/"tests/sdk/LLPacketTest.java")
     run(*JAVAC,"-cp",cp,"-sourcepath",JAVA.parents[3],"-d",out,ROOT/"tests/sdk/SeasonPacketTest.java")
     run("java","-ea","-cp",str(out)+os.pathsep+cp,
-        "com.qualcomm.hardware.limelightvision.SeasonPacketTest",colors,tags)
+        "com.qualcomm.hardware.limelightvision.SeasonPacketTest",colors,tags,carpet)
     run("java","-ea","-cp",str(out)+os.pathsep+cp,
         "com.qualcomm.hardware.limelightvision.LLPacketTest",packets)
     desktop=ensure(CACHE/DESKTOP,LIBS[DESKTOP],False)
@@ -309,7 +312,7 @@ def main():
                     if row.startswith(("Replay PASS","Soak PASS","Mac worst","CoreTest PASS","NamedDriveTest PASS","ManualTest PASS","MatchTest PASS","OK (","IntegratedMatch PASS","Integrated trace","Integrated viewer",
                             "MechanismsTest PASS","VisionTest PASS","VisionFlowTest PASS","HubContract PASS",
                             "LimelightBallsTest PASS","LLPacketTest PASS","SeasonPacketTest PASS",
-                            "Season stream","SeasonVision PASS","TagBench PASS","Tag pixels","SeasonVisionTest PASS","StreamMetricsTest PASS","FieldEval PASS",
+                            "Season stream","BlueCarpet PASS","Carpet stream","SeasonVision PASS","TagBench PASS","Tag pixels","SeasonVisionTest PASS","StreamMetricsTest PASS","FieldEval PASS",
                             "DuoTest PASS","BoundaryTest PASS","CrewLabTest PASS","RecorderTest","InventoryProofTest","NavigationTest","NavigationBench",
                             "DurationLog PASS","Durability PASS","DiagnosticsTest PASS","us=n/","wall_s=","WheelAgreementTest","StrategyTest","FieldTest","MatchSuite",
                             "Lifecycle PASS","Lifecycle CSV PASS","Model comparison PASS","Duo lessons PASS",

@@ -237,6 +237,19 @@ def check_edges():
     assert p[1]==1 and p[2]==0 and not decode(p)
     for shape in ((48,63,3),(240,320),(240,320,4)):
         assert detector.runPipeline(np.zeros(shape,np.uint8),[])[2][14]==2
+    for invalid in (None, [], np.zeros(10,np.float32), np.array(0)):
+        detector._previous=[(2,10,20,15)]
+        blank,frame,rejected=detector.runPipeline(invalid,[])
+        assert blank.size==0 and rejected[14]==2 and not detector._previous and frame.shape==(60,80,3)
+    none.flags.writeable=False
+    for view in (none,none[:,::-1],none.transpose(1,0,2)):
+        assert detector.runPipeline(view,[])[2][14]==0
+    for color in scenes.COLORS[1:]:
+        for radius in (7,12,19,27):
+            img=np.zeros((240,320,3),dtype=np.uint8)
+            cv2.circle(img,(128,110),radius,(43,45,41),-1)
+            cv2.circle(img,(128,110),radius,color,2)
+            assert detector.runPipeline(img,[])[2][2]==0
     dots=np.zeros((240,320,3),dtype=np.uint8)
     dots[::8,::8]=scenes.COLORS[1]
     assert detector.runPipeline(dots,[])[2][14]==1

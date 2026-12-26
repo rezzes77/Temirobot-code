@@ -10,7 +10,7 @@
   "maxAgeMs": 180,
   "colors": {
     "slot": 1,
-    "name": "NEXT BB26.2",
+    "name": "NEXT BB26.3",
     "pipeline": "Python SnapScript",
     "size": [
       320,
@@ -18,7 +18,7 @@
     ],
     "orientation": "upright, unmirrored, full frame",
     "script": "biobuzz.py",
-    "scriptSha256": "bab18806c929fad557406902a2cd14c3c8c6fb0db62117eee423e36e74e1a1fd",
+    "scriptSha256": "db7ed3d865f311bb1f840169d2013fc5603d884b610328ad762ba8206138a0c6",
     "signature": 7602,
     "values": 32,
     "previewValues": 8,

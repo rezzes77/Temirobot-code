@@ -2,7 +2,7 @@ package org.firstinspires.ftc.teamcode.vision;
 
 import org.firstinspires.ftc.teamcode.rules.BioBuzz.Element;
 
-/** Decode only complete BB26.2 frames. Compact output is a preview, never a control input. */
+/** BB26.2/3 share the same 7602 wire format. Compact output is a preview only. */
 public final class ColorDetections {
     public static final int SIGNATURE = 7602, MAX_SEQUENCE = 1_000_000, LIMIT = 4;
     public static final int OVERLOAD = 1, FORMAT = 2, BLUE_UNCERTAIN = 4;
