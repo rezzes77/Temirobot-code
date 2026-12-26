@@ -16,8 +16,8 @@ public final class DuoRehearsal {
     private Controller controller;
     private Command last;
     private boolean running;
-    private long lastTick=-1, until=-1;
-    private String recent="";
+    private long lastTick=-1;
+    private final CrewNotice notice=new CrewNotice();
     private int confirmed, peakWheel;
 
     public void select(Inputs input) {
@@ -52,12 +52,7 @@ public final class DuoRehearsal {
         last=c;
         if (c.halt) return;
         if ("COUNT_CONFIRMED".equals(c.reason)) confirmed++;
-        if (c.manualDisarm || c.manual==Command.Manual.HOME || c.manual==Command.Manual.OPEN ||
-                c.reason.endsWith("_LIMIT") || "COUNT_CONFIRMED".equals(c.reason)
-                || "DOWN_TO_CONFIRM".equals(c.reason) || "RELEASE_X".equals(c.reason)) {
-            recent=c.reason;
-            until=now+1400;
-        }
+        notice.remember(now,c);
         double max=0;
         for (double wheel:c.wheels) max=Math.max(max,Math.abs(wheel));
         peakWheel=Math.max(peakWheel,(int)Math.round(100*max));
@@ -68,7 +63,6 @@ public final class DuoRehearsal {
         running=true;
         last=new Command(now).stop(reason);
         last.simulated=true;
-        until=-1;
     }
 
     public int marginMs() { return profile.stopMarginMs; }
@@ -80,7 +74,7 @@ public final class DuoRehearsal {
     public boolean halted() { return last!=null && last.halt; }
     public String state() { return halted()?"STOP":last==null?"WAIT":last.state; }
     public String reason() { return last==null?"":last.reason; }
-    public String event(long now) { return now<until && !halted()?recent:""; }
+    public String event(long now) { return halted()?"":notice.event(now); }
     public double left() { return last==null?0:last.wheels[0]; }
     public double right() { return last==null?0:last.wheels[1]; }
     public int peakWheelPercent() { return peakWheel; }

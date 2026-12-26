@@ -147,6 +147,20 @@ def sdk(out):
         if row["state"]!="CLOSED" or (int(row["zero_failures"])>0)!=("ZERO_FAILED" in path.parent.parent.name):
             raise ValueError("Missing STOP state "+path.name)
     print("Lifecycle CSV PASS",len(traces))
+    run("java","-ea","-Xmx72m","-XX:ActiveProcessorCount=2","-cp",str(host)+os.pathsep+actual,
+        "tests.sdk.StrokeContract",host/"strokes",timeout=60)
+    strokes=sorted((host/"strokes").glob("*/temirobot/*.csv"))
+    if len(strokes)!=158:
+        raise ValueError("Incomplete injection matrix")
+    for path in strokes:
+        rows=read_robot([path])
+        label=path.parent.parent.name
+        if len(rows)!=1:
+            raise ValueError("Wrong number of strokes for "+label)
+        row=next(iter(rows.values()))
+        if row["state"]!="CLOSED" or (int(row["zero_failures"])>0)!=label.endswith("-ZERO"):
+            raise ValueError("Missing final output status in "+label)
+    print("Stroke CSV PASS",len(strokes))
 
 
 def python_tests():
@@ -225,6 +239,7 @@ def apk_info():
         for name in ["Ltests/Fixture;","Ltests/Rig;","Ltests/IntegratedMatch;","Ltests/sim/","Lcom/sun/net/httpserver/",
                      "TEMIROBOT_MOCK_RADIO_OUTSIDE_APK","TEMIROBOT_MOCK_CAMERA_OUTSIDE_APK",
                      "Ltests/sdk/","Lcom/qualcomm/robotcore/eventloop/opmode/LifecycleFlags;",
+                     "Lorg/firstinspires/ftc/teamcode/opmode/LogicalDuo;",
                      "Lorg/firstinspires/myamircode/teamcode/MyAmirAuto;"]:
             if name.encode() in dex:
                 raise ValueError("Unexpected "+name)

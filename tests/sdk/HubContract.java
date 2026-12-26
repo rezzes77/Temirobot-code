@@ -67,7 +67,7 @@ public final class HubContract {
         final List<String> writes = new ArrayList<>();
         double command, position = .4;
         boolean manualRoller;
-        Runnable onVelocity,onPower;
+        Runnable onVelocity,onPower,onPosition;
 
         Wire(Role role, Object controller, String address, int port) {
             this.role = role;
@@ -101,6 +101,7 @@ public final class HubContract {
                 case "setPosition":
                     check(role == Role.GATE, "wrong servo");
                     position = (double) args[0];
+                    if (onPosition!=null) onPosition.run();
                     break;
                 default: throw new AssertionError("Unexpected " + role + " call " + method);
             }

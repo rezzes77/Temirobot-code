@@ -5,6 +5,7 @@ import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.teamcode.camera.LimelightManager;
 import org.firstinspires.ftc.teamcode.core.Command;
 import org.firstinspires.ftc.teamcode.core.Controller;
+import org.firstinspires.ftc.teamcode.core.CrewNotice;
 import org.firstinspires.ftc.teamcode.core.CrewSetup;
 import org.firstinspires.ftc.teamcode.core.Diagnostics;
 import org.firstinspires.ftc.teamcode.core.Inputs;
@@ -21,8 +22,8 @@ final class DuoPanel implements AutoCloseable {
     final CrewSetup setup=new CrewSetup();
     private final Inputs.Pad first=new Inputs.Pad(),second=new Inputs.Pad();
     private LimelightManager camera;
-    private String status="OFF",notice="";
-    private long showUntil=-1;
+    private String status="OFF";
+    private final CrewNotice notice=new CrewNotice();
     private int initFrames,initRepeats,initRejects,initLost;
 
     void choose(Hub hub,Inputs.Pad d,Gamepad gamepad2,long now) {
@@ -90,18 +91,15 @@ final class DuoPanel implements AutoCloseable {
     }
 
     void remember(long now,Command c) {
-        if (c.halt || c.manualVeto || c.manualDisarm || c.reason.equals("COUNT_CONFIRMED")
-                || c.reason.equals("DOWN_TO_CONFIRM") || c.reason.equals("GATE_HOME_COMMAND")
-                || c.reason.equals("RELEASE_X") || c.reason.endsWith("_LIMIT")) {
-            notice=c.reason; showUntil=now+1400;
-        }
+        notice.remember(now,c);
     }
 
     void show(Telemetry t,Controller control,Inputs in,Command c,long now) {
         TeleOpManager team=control.crew();
         Mechanisms.Output m=control.lastStatus();
         t.addData("DUO",c.state+" / "+c.reason);
-        if (now<showUntil) t.addData("Recent",notice);
+        String recent=notice.event(now);
+        if (!recent.isEmpty()) t.addData("Recent",recent);
         t.addLine(team.guide());
         t.addData("Drive L/R / intake","%+.2f %+.2f / %+.2f",c.wheels[0],c.wheels[1],c.mech.intake);
         t.addData("GP2 L/R count, DOWN set",team.proposedTotal()+" | "+m.low+".."+m.high+" "+m.source);

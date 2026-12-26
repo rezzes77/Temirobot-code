@@ -4,6 +4,7 @@ import java.lang.reflect.Method;
 import java.util.Random;
 import org.firstinspires.ftc.teamcode.config.CrewMap;
 import org.firstinspires.ftc.teamcode.core.Command;
+import org.firstinspires.ftc.teamcode.core.CrewNotice;
 import org.firstinspires.ftc.teamcode.core.DuoRehearsal;
 import org.firstinspires.ftc.teamcode.core.Inputs;
 import static tests.Rig.ok;
@@ -120,8 +121,27 @@ public final class DuoRehearsalTest {
         }
     }
 
+    private static void hints() {
+        CrewNotice n=new CrewNotice();
+        Command c=new Command(100);
+        c.manualVeto=true; c.reason="RELEASE_THEN_A";
+        n.remember(100,c);
+        c=new Command(120);
+        c.manualDisarm=true; c.reason="RELEASE_ALL";
+        n.remember(120,c);
+        ok(n.event(275).equals("RELEASE_THEN_A") && n.event(1499).equals("RELEASE_THEN_A")
+            && n.event(1500).isEmpty(),"veto through one refresh, exact expiry");
+        c.reason="CANCEL_BOTH"; n.remember(1600,c);
+        c.reason="RELEASE_ALL"; n.remember(1680,c);
+        ok(n.event(1800).equals("CANCEL_BOTH"),"no routine overwrite");
+        c=new Command(1900); c.manual=Command.Manual.ARM;
+        n.remember(1900,c); ok(n.event(1900).isEmpty(),"fresh arm");
+        c.manual=Command.Manual.OPEN; c.reason="GATE_COMMAND"; n.remember(1920,c);
+        ok(n.event(1930).equals(c.reason),"stroke request");
+        n.remember(1940,c.stop("STOP")); ok(n.event(1940).isEmpty(),"stop wins");
+    }
     public static void main(String[] args) {
-        sequence(false); sequence(true); faults();
+        sequence(false); sequence(true); faults(); hints();
         Random r=new Random(SEED);
         for (int trial=0;trial<200;trial++) {
             try (Pair p=new Pair(trial%2==1)) {
