@@ -45,7 +45,7 @@ def compile_core(out):
 def jvm(out):
     compile_core(out)
     tests=TESTS.copy()
-    tests.extend(["tests.VisionFlowTest", "tests.RulesTest"])
+    tests.extend(["tests.VisionFlowTest", "tests.RulesTest", "tests.SeasonOracle"])
     for name in tests:
         run("java","-ea","-cp",out,name)
     simulate(out)
@@ -95,6 +95,8 @@ def sdk(out):
 
 
 def python_tests():
+    run(sys.executable,"-B","tools/season/test_season.py","-q")
+    run(sys.executable,"-B","tools/season/render.py","--check")
     run(sys.executable,"-B","-m","unittest","discover","-s","tools","-p","test_analysis.py","-v")
     run(sys.executable,"-B","tools/matches.py")
     run(sys.executable,"-B","tools/replay.py","data/demo/robot.csv","--run","D001")

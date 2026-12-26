@@ -1,0 +1,109 @@
+{
+  "catalog": 762,
+  "checks": {
+    "KZAKQ1": {
+      "columns": 11,
+      "compared": 94,
+      "mismatch": []
+    },
+    "KZSEQ1": {
+      "columns": 11,
+      "compared": 52,
+      "mismatch": []
+    }
+  },
+  "counts": {
+    "cached_events": 624,
+    "excluded_events": 138,
+    "matches": 16415,
+    "scheduled": 16429,
+    "stack_either": 16415,
+    "unplayed_or_unscored": 14,
+    "used_events": 624
+  },
+  "event_types": [
+    "Qualifier",
+    "LeagueTournament",
+    "Championship",
+    "LeagueMeet"
+  ],
+  "issues": [
+    [
+      "USFLNEM3",
+      41,
+      "unplayed or missing scores"
+    ],
+    [
+      "USFLNEM3",
+      42,
+      "unplayed or missing scores"
+    ],
+    [
+      "USILSEM1",
+      14,
+      "unplayed or missing scores"
+    ],
+    [
+      "USINWEQ2",
+      26002,
+      "unplayed or missing scores"
+    ],
+    [
+      "USMICPLT",
+      49,
+      "unplayed or missing scores"
+    ],
+    [
+      "USMIUTM1",
+      18,
+      "unplayed or missing scores"
+    ],
+    [
+      "USMIUTM2",
+      21,
+      "unplayed or missing scores"
+    ],
+    [
+      "USMIUTM2",
+      22,
+      "unplayed or missing scores"
+    ],
+    [
+      "USMNPPM3",
+      26001,
+      "unplayed or missing scores"
+    ],
+    [
+      "USMOKSSTLMM1",
+      9,
+      "unplayed or missing scores"
+    ],
+    [
+      "USOHCOHM1",
+      21,
+      "unplayed or missing scores"
+    ],
+    [
+      "USTXNODTQ1",
+      30,
+      "unplayed or missing scores"
+    ],
+    [
+      "USWINOSLM3",
+      18,
+      "unplayed or missing scores"
+    ],
+    [
+      "UZTAQ2",
+      22002,
+      "unplayed or missing scores"
+    ]
+  ],
+  "season": 2026,
+  "sha256": {
+    "events.csv": "48fa373d1aed2d4efd2c562778bd6fc29ff63bbc86cb58462c323409d24f24dd",
+    "scores.csv.gz": "c4935994d2fcbebe9d87bec167efbbd1dd91c9ce448fb506f42efcfc8e49f335"
+  },
+  "source": "https://api.ftcscout.org/rest/v1/events/",
+  "through": "2026-12-26"
+}
