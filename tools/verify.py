@@ -1,0 +1,218 @@
+"""One command per layer. Logs include exact commands, versions, elapsed time and exit codes."""
+from contextlib import redirect_stdout, redirect_stderr
+from pathlib import Path
+import argparse
+import os
+import platform
+import shlex
+import shutil
+import subprocess as sp
+import sys
+import tempfile
+import time
+import traceback
+import zipfile
+
+from deps import ROOT, CACHE, DESKTOP, LIBS, KEY, KEY_INFO, classpath, digest, ensure, prepare
+
+WORK=ROOT/".verify"
+JAVA=ROOT/"android/TeamCode/src/main/java/org/firstinspires/ftc/teamcode"
+PY=ROOT/".venv/bin/python"
+JAVAC=["javac","--release","8","-encoding","UTF-8","-Xlint:all,-options,-classfile","-Werror"]
+TESTS=["tests.CoreTest","tests.MatchTest","tests.MechanismsTest","org.firstinspires.ftc.teamcode.vision.VisionTest"]
+
+
+def run(*args, cwd=ROOT):
+    cmd=[str(x) for x in args]
+    print("$",shlex.join(cmd),flush=True)
+    result=sp.run(cmd,cwd=cwd,stdout=sys.stdout,stderr=sys.stdout)
+    print("exit",result.returncode,flush=True)
+    result.check_returncode()
+
+
+def menu():
+    run(sys.executable,"-B","tools/check_project.py")
+
+
+def compile_core(out):
+    src=[f for pkg in ("config","core","drive","intake","scoring","vision")
+         for f in sorted((JAVA/pkg).glob("*.java"))]
+    tests=sorted(f for f in (ROOT/"tests").glob("*/*.java") if f.parent.name!="sdk")
+    run(*JAVAC,"-d",out,*src,*tests)
+
+
+def jvm(out):
+    compile_core(out)
+    tests=TESTS.copy()
+    tests.append("tests.VisionFlowTest")
+    for name in tests:
+        run("java","-ea","-cp",out,name)
+
+
+def stress(out,options):
+    if not (out/"tests/Soak.class").exists():
+        compile_core(out)
+    run("java","-Xmx384m","-ea","-cp",out,"tests.Soak",*options)
+
+
+def replay(out):
+    if not (out/"tests/Soak.class").exists():
+        compile_core(out)
+    traces=[out/"capture.csv",out/"repeat.csv"]
+    for f in traces:
+        stress(out,["1","20261296",str(f)])
+    if traces[0].read_bytes()!=traces[1].read_bytes():
+        raise ValueError("non-deterministic output replay")
+    print("Replay PASS seed=20261296",digest(traces[0]))
+
+
+def sdk(out):
+    cp=classpath(out)
+    main=sorted(JAVA.rglob("*.java"))
+    tests=sorted((ROOT/"android/TeamCode/src/test/java").rglob("*.java"))
+    contracts=sorted((ROOT/"tests/sdk").glob("*.java"))
+    run(*JAVAC,"-cp",cp,"-d",out,*main,*tests,ROOT/"tests/mechanisms/Fixture.java",*contracts)
+    if contracts:
+        run("java","-ea","-cp",str(out)+os.pathsep+cp,"tests.sdk.HubContract")
+    print("TeamCode files",len(main),"SDK test classes",len(tests))
+    run("java","-ea","-cp",str(out)+os.pathsep+cp,"org.junit.runner.JUnitCore",
+        "org.firstinspires.ftc.teamcode.SdkContractTest","org.firstinspires.ftc.teamcode.camera.TagAdapterTest")
+
+
+def python_tests():
+    run(sys.executable,"-B","-m","unittest","discover","-s","tools","-p","test_analysis.py","-v")
+    run(sys.executable,"-B","tools/matches.py")
+    run(sys.executable,"-B","tools/replay.py","data/demo/robot.csv","--run","D001")
+    run(sys.executable,"-B","tools/experiments.py","--demo")
+    run(sys.executable,"-B","tools/vision/labels.py","--self-test","data/vision/labels.csv")
+
+
+def legacy():
+    check_venv()
+    run(PY,"-B","tools/legacy.py")
+
+
+def check_venv():
+    if not PY.is_file():
+        raise FileNotFoundError("Нет локального .venv. Выполните ./tools/verify.sh prepare")
+    run(PY,"-B","-c","import cv2,numpy; print(cv2.__version__,numpy.__version__); "
+        "assert (cv2.__version__,numpy.__version__)==('4.12.0','2.2.6')")
+
+
+def vision(out):
+    check_venv()
+    desktop=ensure(CACHE/DESKTOP,LIBS[DESKTOP],False)
+    src=ensure(CACHE/"opencv.aar",LIBS["opencv.aar"],False)
+    with zipfile.ZipFile(src) as archive:
+        (out/"opencv.jar").write_bytes(archive.read("classes.jar"))
+    run(PY,"-B","tools/vision/benchmark.py","--opencv-jar",desktop,"--android-opencv",out/"opencv.jar")
+
+
+def gradle(*tasks):
+    args=["./gradlew","--no-daemon","--max-workers=3","--console=plain"]
+    if os.environ.get("TEMIROBOT_OFFLINE")=="1":
+        args.append("--offline")
+    run(*args,*tasks,cwd=ROOT/"android")
+
+
+def apk_info():
+    build=ROOT/"android/TeamCode/build/outputs/apk/debug"
+    files=list(build.glob("*.apk"))
+    if len(files)!=1:
+        raise ValueError(f"Ожидается ровно один debug APK в {build}")
+    apk=files[0]
+    with zipfile.ZipFile(apk) as a:
+        if a.testzip() or "AndroidManifest.xml" not in a.namelist():
+            raise ValueError("Damaged APK")
+        dex=b"".join(a.read(n) for n in a.namelist() if n.endswith(".dex"))
+        for name in ["Driver","MatchAuto","Inspect","DryRun","PortCheck"]:
+            if f"Lorg/firstinspires/ftc/teamcode/opmode/{name};".encode() not in dex:
+                raise ValueError("Missing "+name)
+        for name in ["Ltests/Fixture;","Ltests/Rig;","Lorg/firstinspires/myamircode/teamcode/MyAmirAuto;"]:
+            if name.encode() in dex:
+                raise ValueError("Unexpected "+name)
+    import json
+    metadata=json.loads((build/"output-metadata.json").read_text())
+    if metadata["applicationId"]!="com.qualcomm.ftcrobotcontroller":
+        raise ValueError("Unexpected applicationId")
+    print(metadata["applicationId"],apk,apk.stat().st_size,"bytes",digest(apk))
+
+
+def android():
+    ensure(KEY,KEY_INFO,False)
+    gradle("clean",":TeamCode:assembleDebug")
+    apk_info()
+
+
+def main():
+    os.chdir(ROOT)
+    parser=argparse.ArgumentParser(description=__doc__)
+    stages=["layout","jvm","python","legacy","sdk","vision","stress","replay"]
+    android_stages=["projects","tasks","assemble","unit","lint"]
+    parser.add_argument("target",nargs="?",default="check",
+        choices=stages+android_stages+["check","all","prepare","android","pack"])
+    parser.add_argument("options",nargs="*",help="stress [count [seed [new-trace.csv]]]")
+    args=parser.parse_args()
+    if args.options and args.target!="stress":
+        parser.error("options are for stress")
+    if args.target=="check": selected=stages
+    elif args.target=="all": selected=stages+android_stages
+    elif args.target=="android": selected=android_stages
+    else: selected=[args.target]
+    logs=WORK/"logs"
+    logs.mkdir(parents=True,exist_ok=True)
+    print("Logs",logs,flush=True)
+    result=0
+    with tempfile.TemporaryDirectory(prefix="compile ",dir=WORK) as work:
+        dest=Path(work)
+        core=dest/"core";core.mkdir()
+        adapter=dest/"sdk";adapter.mkdir()
+        actions={
+            "replay":lambda:replay(core), "prepare":prepare, "layout":menu, "jvm":lambda:jvm(core),
+            "sdk":lambda:sdk(adapter), "stress":lambda:stress(core,args.options),
+            "python":python_tests, "legacy":legacy, "vision":lambda:vision(dest),
+            "projects":lambda:gradle("projects"), "tasks":lambda:gradle("tasks","--all","--warning-mode","all"),
+            "assemble":android, "unit":lambda:gradle(":TeamCode:testDebugUnitTest"),
+            "lint":lambda:gradle(":TeamCode:lintDebug"),
+            "pack":lambda:run(sys.executable,"-B","tools/package_source.py"),
+        }
+        for name in selected:
+            path=logs/(name+".log")
+            begin=time.monotonic()
+            rc=0
+            with path.open("w",encoding="utf-8",buffering=1) as stream, redirect_stdout(stream),redirect_stderr(stream):
+                print("stage",name,platform.system(),platform.machine(),sys.version.split()[0])
+                try:
+                    if name not in ("prepare","python","pack","layout"):
+                        if not (shutil.which("java") and shutil.which("javac")):
+                            raise FileNotFoundError("Нужен JDK 21")
+                        run("javac","-version")
+                    actions[name]()
+                except sp.CalledProcessError as error:
+                    rc=error.returncode or 1
+                except (FileNotFoundError,PermissionError) as error:
+                    rc=2; print("BLOCKED",error)
+                except Exception:
+                    traceback.print_exc()
+                    rc=1
+            body=path.read_text(encoding="utf-8",errors="replace")
+            blocked=rc==2 or any(marker in body for marker in
+                ("SDK location not found","License for package","UnknownHostException","Operation not permitted",
+                 "Could not resolve host","Failed to find target with hash string"))
+            status="PASS" if rc==0 else "BLOCKED" if blocked else "FAIL"
+            line=f"{name}: {status} exit={rc} elapsed_s={time.monotonic()-begin:.3f}"
+            with path.open("a",encoding="utf-8") as f: print(line,file=f)
+            print(line,flush=True)
+            if rc:
+                print("\n".join(body.splitlines()[-18:]),flush=True)
+                result=1
+            else:
+                for row in body.splitlines():
+                    if row.startswith(("Replay PASS","Soak PASS","Mac worst","CoreTest PASS","MatchTest PASS","OK (",
+                            "MechanismsTest PASS","VisionTest PASS","VisionFlowTest PASS","HubContract PASS","Ran ","SOURCE ZIP")):
+                        print(" ",row)
+    return result
+
+
+if __name__=="__main__":
+    sys.exit(main())
