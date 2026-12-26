@@ -45,7 +45,7 @@ def compile_core(out):
 def jvm(out):
     compile_core(out)
     tests=TESTS.copy()
-    tests.extend(["tests.InventoryProofTest","tests.DuoTest","tests.RecorderTest","tests.DiagnosticsTest",
+    tests.extend(["tests.InventoryProofTest","tests.DuoTest","tests.BoundaryTest","tests.RecorderTest","tests.DiagnosticsTest",
                   "tests.NavigationTest","tests.NavigationBench",
                   "tests.WheelAgreementTest","tests.StrategyTest","tests.sim.FieldTest","tests.sim.MatchSuite",
                   "tests.sim.CrewLabTest","tests.VisionFlowTest","tests.SeasonVisionTest",
@@ -310,7 +310,7 @@ def main():
                             "MechanismsTest PASS","VisionTest PASS","VisionFlowTest PASS","HubContract PASS",
                             "LimelightBallsTest PASS","LLPacketTest PASS","SeasonPacketTest PASS",
                             "Season stream","SeasonVision PASS","TagBench PASS","Tag pixels","SeasonVisionTest PASS","FieldEval PASS",
-                            "DuoTest PASS","CrewLabTest PASS","RecorderTest","InventoryProofTest","NavigationTest","NavigationBench",
+                            "DuoTest PASS","BoundaryTest PASS","CrewLabTest PASS","RecorderTest","InventoryProofTest","NavigationTest","NavigationBench",
                             "DurationLog PASS","Durability PASS","DiagnosticsTest PASS","us=n/","wall_s=","WheelAgreementTest","StrategyTest","FieldTest","MatchSuite",
                             "Lifecycle PASS","Lifecycle CSV PASS","Model comparison PASS","Duo lessons PASS",
                             "Duo offline lessons PASS","Board input contracts PASS","Simulator JAR PASS","Paired smoke PASS",

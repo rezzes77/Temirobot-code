@@ -172,6 +172,13 @@ public final class TeleOpManager {
         return driver>=0 && operator>=0 && d.id==driver && o.id==operator && d.valid() && o.valid();
     }
 
+    private boolean stillDriving(Pad d) {
+        // The named mixer uses only the left stick. Ignore sign changes inside its dead zone.
+        boolean x=Math.abs(sampleX)>p.deadband && Math.abs(d.strafe)>p.deadband;
+        boolean y=Math.abs(sampleY)>p.deadband && Math.abs(d.forward)>p.deadband;
+        return (x || y) && (!x || sampleX*d.strafe>0) && (!y || sampleY*d.forward>0);
+    }
+
     /** Called again before each physical write. Never creates a command. */
     public boolean permits(Pad d,Pad o,Command c) {
         if (!owners(d,o)) return false;
@@ -188,8 +195,7 @@ public final class TeleOpManager {
                 && !keys.collect.held(o) && !keys.reverse.held(o)
                 && (c.manual!=Manual.OPEN || keys.feed.held(o));
         if (d.a || keys.spin.held(o) || keys.feed.held(o)) return false;
-        if (wheels && (!keys.drive.held(d) || !driving || centered(d)
-                || sampleX*d.strafe<0 || sampleY*d.forward<0)) return false;
+        if (wheels && (!keys.drive.held(d) || !driving || !stillDriving(d))) return false;
         if (c.mech.intake==Profile.MANUAL_IN) return keys.collect.held(o) && !keys.reverse.held(o);
         if (c.mech.intake==Profile.MANUAL_OUT) return keys.reverse.held(o) && !keys.collect.held(o);
         return c.mech.intake==0;

@@ -53,15 +53,20 @@ public final class OutputGuard {
         if (ports.rollers()) { motors.add(Role.LEFT); motors.add(Role.RIGHT); }
     }
     public boolean latched() { return latched; }
-    private boolean canWrite(Command c, String failure) {
+    private boolean current(Command c) {
         long now = check.nowMs();
-        if (latched || c.halt || !c.authorized || c.simulated || c.issuedMs>now
-                || now>=c.expiresMs || now-c.issuedMs>=p.leaseMs || !check.allowed()
+        return c.issuedMs<=now && now<c.expiresMs && now-c.issuedMs<p.leaseMs;
+    }
+    private boolean canWrite(Command c, String failure) {
+        if (latched || c.halt || !c.authorized || c.simulated || !current(c)
                 || (bench!=null && !c.quiet() && !check.held(bench))) {
             stop(failure);
             return false;
         }
-        if (!waitForRelease && check.permits(c) && (!p.duoByName || check.permitsDuo(c))) return true;
+        boolean permitted=!waitForRelease && check.permits(c) && (!p.duoByName || check.permitsDuo(c));
+        // Access to a live pad or DS can itself span the deadline. Sample the clock last.
+        if (!check.allowed() || !current(c)) { stop(failure); return false; }
+        if (permitted) return true;
         if (!p.wheelsByName) { stop(failure); return false; }
         // An input can change between two hardware writes. Cancel this whole vector.
         if (!waitForRelease && armed) zero();
@@ -69,7 +74,7 @@ public final class OutputGuard {
             c.manualVeto=true;
             spinAt=-1;
             manualArmed=gateEnabled=false;
-            if (gateOpen && !latched && check.allowed() && check.nowMs()<c.expiresMs) {
+            if (gateOpen && !latched && check.allowed() && current(c)) {
                 sink.position(Profile.MANUAL_HOME);
                 gateOpen=false;
             }
