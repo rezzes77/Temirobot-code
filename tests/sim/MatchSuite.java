@@ -48,6 +48,13 @@ public final class MatchSuite {
                 check(game.playoff==Ranking.Outcome.ADDITIONAL_MATCH,"playoff draw");
         }
         for (Robot r:game.field.robots) check(r.quiet(),"active command");
+        if (s.variant==Variant.DRIVE_ONLY) {
+            check(!b.movedAuto && !b.leave && !b.parkAuto && cause==Reason.SENSOR && game.auto.endedAt==0
+                && b.tries==0 && b.attempts==0 && b.size==4,"unverified setup");
+            return;
+        }
+        if (s.variant==Variant.HIVE_ONLY)
+            check(b.flowers==0 && game.field.robots[s.main+1].flowers==0,"flower opt-out");
         switch (s.fault) {
             case CAMERA: case STALE:
                 check(game.auto.attempts==0 && game.camera.dropped>=500,"camera fallback");
@@ -69,6 +76,7 @@ public final class MatchSuite {
                 if (b.tries>0) check(game.pilots[s.main].forced() && !b.load.exact()
                         && b.load.high()==4 && b.tries==1 && b.picks==0,"lost entry");
                 break;
+            case SCALE: check(cause==Reason.DIVERGENCE && game.auto.attempts==0,"gross encoder scale"); break;
             case SLIP: case NONE: break;
             default: throw new AssertionError("unhandled");
         }

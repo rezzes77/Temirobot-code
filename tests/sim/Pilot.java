@@ -146,7 +146,8 @@ final class Pilot {
         scene.canPark=true;
         scene.parkEstimateMs=parkBudget();
         scene.cycleEstimateMs=4200+(int)(1900*(1-bot.skill));
-        scene.hiveView=!hive.moving(); scene.canFillFlower=cup.id>=0;
+        scene.hiveView=!hive.moving();
+        scene.canFillFlower=cup.id>=0 && !(bot.side==s.side && s.variant==Scenario.Variant.HIVE_ONLY);
         scene.canFindPollen=yellow.id>=0;
         scene.canGetOwnNectar=nectar.id>=0;
         scene.partnerAtHive=ally.intent==Intent.HIVE;
@@ -219,6 +220,11 @@ final class Pilot {
             release(t); return;
         }
         if (t<ready) return;
+        // Training baseline: no verified AUTO sensors and no game actuators.
+        // The only modeled TELEOP action here is an intentional parking drill by the driver.
+        if (bot.main && s.variant==Scenario.Variant.DRIVE_ONLY) {
+            park(t); return;
+        }
         if (bot.intent==Intent.WAIT) choose(t,partner);
         else if (bot.intent!=Intent.PARK && MatchTimer.remaining(t)<=parkBudget()+1500) {
             target=null; flower=null;

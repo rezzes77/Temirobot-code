@@ -15,7 +15,8 @@ public final class AutonomousManager {
     public enum Stage { SETUP, ROUTE, OBSERVE, WAIT_ACK, PARK, DONE, STOP }
     public enum Reason {
         START, CHECKPOINT, VIEW, PENDING, COMPLETED, BUDGET, NO_VIEW, IMU_LIMIT,
-        LOAD_LIMIT, SENSOR, LOST, CLOCK, CANCEL, BLOCKED, TIME_LIMIT, LATE_ACK, STALLED, BAD_ACK, VETO
+        LOAD_LIMIT, SENSOR, LOST, CLOCK, CANCEL, BLOCKED, TIME_LIMIT, LATE_ACK, STALLED, BAD_ACK, VETO,
+        DIVERGENCE
     }
     public static final class Course {
         public final Alliance side;
@@ -49,7 +50,7 @@ public final class AutonomousManager {
         public Pose2 pose;
         public long poseAt=-1, tagAt=-1;
         public double sigmaCm=Double.NaN,sigmaYaw=Double.NaN,confidence;
-        public boolean encoders,imu,clear,cancel,stationary,tagStable,atTarget;
+        public boolean encoders,imu,clear,cancel,stationary,tagStable,atTarget,odometryFault;
         /** One-tick, positive confirmation that a virtual offer was refused BEFORE any transfer. */
         public boolean veto;
         public int pollen=-1,tag=-1,ack;
@@ -111,6 +112,7 @@ public final class AutonomousManager {
         long remaining=MatchTimer.AUTO_MS-now;
         if (remaining<=limits.stopMs) return stop(now,Reason.TIME_LIMIT);
         if (!f.encoders) return stop(now,Reason.SENSOR);
+        if (f.odometryFault) return stop(now,Reason.DIVERGENCE);
         if (f.pose==null || f.poseAt<0 || f.poseAt>now || now-f.poseAt>=limits.sampleMs
                 || !(f.sigmaCm>=0 && f.sigmaCm<=limits.maxErrorCm
                 && f.sigmaYaw>=0 && f.sigmaYaw<=limits.maxYawRad)) return stop(now,Reason.LOST);

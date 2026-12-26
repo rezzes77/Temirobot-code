@@ -9,8 +9,8 @@ import static tests.sim.Arena.*;
 /** One serializable experiment key. No global random state: each domain has its own stream. */
 final class Scenario {
     static final int REVISION=1;
-    enum Fault { NONE, CAMERA, STALE, IMU, ENCODER, JAM, BLOCKED, CANCEL, ACK, DRIVER, SLIP, ENTRY }
-    enum Variant { BASE, DIM, SLICK, TIGHT, LOOSE, SLOW_PARTNER }
+    enum Fault { NONE, CAMERA, STALE, IMU, ENCODER, JAM, BLOCKED, CANCEL, ACK, DRIVER, SLIP, ENTRY, SCALE }
+    enum Variant { BASE, DIM, SLICK, TIGHT, LOOSE, SLOW_PARTNER, HIVE_ONLY, DRIVE_ONLY }
     final int seed, side, main;
     final Profile profile;
     final Kind kind;
@@ -50,6 +50,7 @@ final class Scenario {
             case ACK: return t<30000;
             case DRIVER: return t>=78000 && t<158000;
             case ENTRY: return t>=38000 && t<158000;
+            case SCALE: return t<30000;
             default: return false;
         }
     }
