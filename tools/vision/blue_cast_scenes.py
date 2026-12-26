@@ -52,3 +52,28 @@ def scenes(width=640, height=480):
     yield sample("pale_reflection", (.52, .57, .051), shell=(165, 126, 107))
     yield sample("pale_blue_glint", (.32, .57, .050), shell=(162, 98, 78))
     yield sample("pale_pair", (.33, .41, .042), (.70, .69, .062))
+
+
+def saturated(width=640, height=480):
+    """Deep blue carpet. Red clips near zero on both the carpet and shell."""
+    rng = np.random.default_rng(930)
+    scale = width/640
+    def sample(name, balls, shade=False):
+        image = np.full((height, width, 3), (158,55,4), np.uint8)
+        if shade:
+            cv2.circle(image,(width//2,height//2),round(43*scale),(50,18,2),-1)
+        labels = []
+        for u,v,size in balls:
+            x,y,r = round(u*scale),round(v*scale),round(size*scale)
+            labels.append((x,y,r))
+            cv2.circle(image,(x,y),r,(30,13,2),-1)
+            cv2.ellipse(image,(x,y-r//2),(2*r//3,r//3),0,0,360,(85,55,9),-1)
+            for dx,dy in [(-.45,-.26),(.1,-.44),(.50,.05),(-.1,.34),(.33,.50)]:
+                cv2.circle(image,(x+round(dx*r),y+round(dy*r)),max(2,r//6),(143,50,2),-1)
+        noise = rng.integers(-6,7,image.shape,dtype=np.int16)
+        return name, np.clip(image.astype(np.int16)+noise,0,255).astype(np.uint8),labels
+    yield sample("deep_empty",[])
+    yield sample("deep_shadow",[],True)
+    yield sample("deep_single",[(320,240,40)])
+    yield sample("deep_touch",[(220,230,38),(294,230,38)])
+    yield sample("deep_five",[(213,172,24),(183,224,29),(410,227,27),(266,360,44),(498,336,39)])

@@ -10,7 +10,7 @@ import time
 import cv2
 import numpy as np
 from black_scenes import scenes
-from blue_cast_scenes import scenes as pale_scenes
+from blue_cast_scenes import scenes as pale_scenes, saturated
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -61,6 +61,23 @@ def fixtures():
 
 
 def verify(module, packets):
+    for width in (320,640,960):
+        for name,im,truth in saturated(width,3*width//4):
+            module.SHOW_MASK = True
+            contour,_,p = module.runPipeline(im.copy(),[])
+            frame = im[30:] if width==320 else module._small
+            hits, note = module._find(frame)
+            assert note==" BLUE" and len(hits)==len(truth), (name,width,hits)
+            assert sum(n>0 for n in p[4::3])==min(2,len(truth)), (name,p)
+            remaining=truth.copy()
+            for _,x,y,r in hits:
+                x,y,r=x*width/320,(y+30)*width/320,r*width/320
+                t=min(remaining,key=lambda a: math.hypot(x-a[0],y-a[1]))
+                assert math.hypot(x-t[0],y-t[1])<.015*width and abs(r-t[2])<.016*width, (name,t)
+                remaining.remove(t)
+    print("Black9 PASS saturated blue 15 frames, up to 5 visible and 2 sent")
+    module._seq=0
+    module.SHOW_MASK=False
     seq = total = targets = blanks = 0
     for name, im, truth in fixtures():
         h,w = im.shape[:2]

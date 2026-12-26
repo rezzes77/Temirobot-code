@@ -1,4 +1,4 @@
-"""Temirobot BB9.2 - LL3A slot 9, Python SnapScript. Upright BGR view of blue carpet."""
+"""Temirobot BB9.3 - LL3A Python SnapScript. Upright BGR view of blue carpet."""
 import cv2
 import numpy as np
 
@@ -8,7 +8,8 @@ BLUE_GAP = 67             # upper bound on carpet B - R threshold
 MIN_CONTRAST = 19
 MIN_DIAMETER = .036       # fraction of image width; reject small background details
 MAX_DIAMETER = .39
-DRAW = True               # set False for timing without the BB9.2 overlay
+DRAW = True               # set False for timing without the BB9.3 overlay
+SHOW_MASK = False         # optional mask inset in the upper right
 MAX_CONTOURS = 48
 MAX_CHECKS = 10
 MAX_PAIRS = 2
@@ -106,6 +107,57 @@ def _pair(frame, c, x, y, bw, bh, area, hits):
     hits.extend(pair)
 
 
+def _perforated(frame, floor_b):
+    # In very blue light the red channel of both carpet and ball clips to 0.
+    # Use the blue channel itself as luminance. A bright hole inside a dark
+    # object is useful evidence, but must not split the object into pieces.
+    w, h = _size
+    # The upper hemisphere catches a cyan highlight. B-G keeps that surface
+    # connected, while separating the blue shadow below it from the shell.
+    cv2.extractChannel(frame, 1, _tmp)
+    cv2.subtract(_b, _tmp, _tmp)
+    cv2.inRange(_tmp, 0, int(.26*floor_b), _dark)
+    cv2.inRange(_b, 0, int(.90*floor_b), _tmp)
+    cv2.bitwise_and(_dark, _tmp, _dark)
+    cv2.morphologyEx(_dark, cv2.MORPH_OPEN, _k3, dst=_dark)
+    cv2.morphologyEx(_dark, cv2.MORPH_CLOSE, _k5, dst=_dark)
+    edges = cv2.findContours(_dark, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[-2]
+    if not edges:
+        return []
+    cv2.drawContours(_dark, edges, -1, 255, -1)
+    depth = cv2.distanceTransform(_dark, cv2.DIST_L2, 3)
+    hits = []
+    for _ in range(14):
+        _, r, _, (x, y) = cv2.minMaxLoc(depth)
+        d = 2*r/w
+        if d < MIN_DIAMETER or len(hits) >= 8:
+            break
+        cv2.circle(depth, (x, y), int(1.38*r), 0, -1)
+        if d > MAX_DIAMETER or y+_top < .20*(h+_top) or min(x,w-x,y,h-y) < .6*r:
+            continue
+        pad, core, ring = _disks(int(r+.5))
+        l, t = max(0, x-pad), max(0, y-pad)
+        right, bottom = min(w, x+pad+1), min(h, y+pad+1)
+        rect = np.s_[t:bottom, l:right]
+        crop = np.s_[t-y+pad:bottom-y+pad, l-x+pad:right-x+pad]
+        ring = ring[crop]
+        if cv2.mean(_dark[rect], ring)[0] > 150:
+            continue
+        patch = frame[rect]
+        fb, fg, fr, _ = cv2.mean(patch, ring)
+        if fb < max(35, 1.20*fg) or fr > .175*fb+3:
+            continue
+        avg, sd = cv2.meanStdDev(patch, mask=core[crop])
+        b, g, red = avg[:, 0]
+        if b >= .70*fb or g >= .75*fb or red >= .60*fb:
+            continue
+        if sd[0,0] <= .09*fb and red < .22*b:
+            continue
+        score = 2*d + .40*(y+_top)/(h+_top) - .18*abs(2*x/w-1)
+        hits.append((score, x, y, r))
+    return hits
+
+
 def _find(frame):
     w, h = _size
     cv2.extractChannel(frame, 0, _b)
@@ -117,7 +169,12 @@ def _find(frame):
     # the background rather than deleting every blue pixel from the ball.
     floor_b, floor_g, floor_r, _ = cv2.mean(frame, _gap)
     if floor_b < 42 or cv2.countNonZero(_gap) < w*h//40:
+        _dark.fill(0)
         return [], " LOW BLUE"
+    # Local floor in the lower half is less affected by walls and lights.
+    blue, _, red, _ = cv2.mean(frame[h//2:], _gap[h//2:])
+    if blue > 42 and red < .12*blue:
+        return _perforated(frame, floor_b), " BLUE"
     limits = (int(.90*floor_b), max(94, int(floor_g)), max(112, int(floor_r)+16))
     cv2.inRange(frame, (0, 0, 0), limits, _dark)
     cv2.convertScaleAbs(_b, _tmp, alpha=.22)
@@ -184,19 +241,24 @@ def runPipeline(image, llrobot):
         frame = cv2.resize(frame, _size, dst=_small, interpolation=cv2.INTER_AREA)
     hits, note = _find(frame)
     contour = _empty
-    for i, (_, x, y, r) in enumerate(sorted(hits, reverse=True)[:2]):
+    for i, (_, x, y, r) in enumerate(sorted(hits, reverse=True)[:8]):
         cx = (x+.5)*w/ww-.5
         cy = start+(y+.5)*(h-start)/hh-.5
-        j = 2+3*i
-        packet[j:j+3] = [float(2*cx/w-1), float(cy/h), float(2*r/ww)]
+        if i < 2:
+            j = 2+3*i
+            packet[j:j+3] = [float(2*cx/w-1), float(cy/h), float(2*r/ww)]
         center = (int(cx+.5), int(cy+.5))
         radius = max(1, int(r*w/ww+.5))
         if i == 0:
             contour = cv2.ellipse2Poly(center, (radius, radius), 0, 0, 360, 15).reshape(-1, 1, 2)
         if DRAW:
-            cv2.circle(image, center, radius, (0, 255, 0) if not i else (0, 200, 255), max(1, w//320))
+            color = (0, 255, 0) if i == 0 else (0, 200, 255) if i == 1 else (255, 255, 255)
+            cv2.circle(image, center, radius, color, max(1, w//320))
     if DRAW:
-        label = 'BB9.2 N=%d%s' % (min(2, len(hits)), note)
+        if SHOW_MASK:
+            mw, mh = w//4, h//4
+            image[:mh, w-mw:] = cv2.cvtColor(cv2.resize(_dark, (mw, mh)), cv2.COLOR_GRAY2BGR)
+        label = 'BB9.3 N=%d%s' % (min(8, len(hits)), note)
         cv2.putText(image, label, (5, h-8), cv2.FONT_HERSHEY_SIMPLEX, .55, (0, 0, 0), 3)
         cv2.putText(image, label, (5, h-8), cv2.FONT_HERSHEY_SIMPLEX, .55, (0, 255, 255), 1)
     return contour, image, packet
