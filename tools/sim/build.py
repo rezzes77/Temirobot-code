@@ -50,7 +50,7 @@ def build_jar(classes, destination):
     assets = {path for path in re.findall(r'(?:src|href)="([^"]+)"', markup) if not path.startswith("#")}
     require(assets == set(names) - {"index.html"}, "sim asset mismatch "+str(assets ^ (set(names)-{"index.html"})))
     require({"examples.js", "season.js", "navigation.js", "study.js", "validity.js", "demo.js", "crew.js",
-             "crew.css", "crew-demo.js", "boot.js", "practice.js", "practice.css",
+             "crew.css", "crew-demo.js", "boot.js", "practice.js", "practice.css", "score.css", "score.js", "scoring.js",
              "observations.js","trace.js","optics.js","optics.css","survey.js","stand.js"} <= assets, "missing assets")
     demonstrations(check=True)
     crew_examples(classes, check=True)

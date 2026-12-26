@@ -247,7 +247,7 @@
       for(const [k,place] of places) if(id<0 || place===id) counts[k<40?0:k<48?1:2]++;
       return [label,...counts,counts[0]+counts[1]+counts[2]];
     });
-    const layer=owner=>places.filter(p=>p[1]===1&&p[2]===owner).sort((a,b)=>a[3]-b[3])
+    const layer=(owner,partial)=>places.filter(p=>p[1]===1&&p[2]===owner&&(!partial || T.scoring.inFlower(p))).sort((a,b)=>a[3]-b[3])
       .map(p=>p[0]<40?'P':p[0]<48?'R':'B').join(' · ')||'Пусто';
     const custody=frame[1].map((r,i)=>[labelName(i),r[5],r[6]-r[5],r[6],r[9]?r[6]:r[7]+'–'+r[8]]);
     modal('Раскладка 56 мячей · '+time(frame[0]),
@@ -257,7 +257,9 @@
       T.layout.table(['Робот','P','NECTAR','Внутри','Учёт'],custody,'Загрузка по роботам'),
       e('p',{class:'note'},'«Внутри» известно только модели. В графе «Учёт» после потери сигнала остаётся диапазон до подтверждения.'),
       e('h3',null,'FLOWER от нижнего мяча вверх'),
-      T.layout.info(['Верхняя','Левая','Нижняя','Правая'].map((label,i)=>[label,layer(i)])),
+      T.layout.table(['FLOWER','Вся стопка','В зачётном объёме'],
+        ['Верхняя','Левая','Нижняя','Правая'].map((label,i)=>[label,layer(i,false),layer(i,true)]),'Мячи между кольцами'),
+      e('p',{class:'note'},'При подсчёте берём только мячи, заходящие в объём между средним и верхним кольцами.'),
       btn('Разбор очков',scoreboard,'btn outline','score'));
   }
   function scoreboard() {
@@ -290,7 +292,8 @@
       'Табло показывает, сколько очков уже зафиксировано. Проекция добавляет текущую раскладку CELL, FLOWER и GARDEN. PARK фиксируется в конце периода.';
     modal('Разбор счёта · '+time(clock),e('p',null,explanation), table, e('p',{class:'callout'},
       'В этом симуляторе нет судейских решений, штрафов и дисквалификаций. Счёт показывает результат двух роботов на каждой стороне.'),
-      btn('Раскладка 56 мячей',inventoryDetails,'btn outline','field'));
+      e('div',{class:'actions'},btn('Раскладка 56 мячей',inventoryDetails,'btn outline','field'),
+        final&&btn('Пересчитать итог',()=>T.score.open(game),'btn primary','score')));
   }
   const statusRows=['Состояние','Позиция, см','Курс','Одометрия','Контроль','Сбор','CELL'];
   const measures=statusRows.map(label=>{

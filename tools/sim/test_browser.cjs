@@ -81,7 +81,49 @@ exercise(async({page,temp,base,file,root})=>{
   await click('#dialog-body .btn');await has('#dialog-title',/56/);
   assert.deepEqual(await at('#dialog-body .table').first().locator('tbody tr:last-child td').allTextContents(),['40','8','8','56']);
   await click('#dialog-body .btn');await has('#dialog-title',/Разбор счёта/);
-  await page.keyboard.press('Escape');await gone('#dialog');
+  await click('#dialog-body .primary');await shown('#sc-review');
+  await has('#sc-total-0',/^125$/);await has('#sc-total-1',/^119$/);
+  await has('#sc-status',/повтора/);
+  const copied=JSON.parse(await download('#sc-save','score-replay.json'));
+  assert.equal(copied.format,'TEMIROBOT_SCORE_1');
+  assert.deepEqual(copied.trial,copied.base);assert.ok(copied.seed>0);
+  assert.equal(await at('#pages [aria-current=page]').getAttribute('href'),'#season');
+  await click('#sc-example');await has('#sc-total-0',/^80$/);await has('#sc-total-1',/^82$/);
+  await has('#sc-rp-0',/^0 RP$/);await has('#sc-rp-1',/^3 RP$/);
+  const scRows=at('#sc-review tbody tr');
+  assert.deepEqual(await scRows.filter({hasText:'SWARM'}).locator('td').allTextContents(),['11 / 16','13 / 16']);
+  await click('#sc-telePark-0-plus');await has('#sc-total-0',/^85$/);await has('#sc-rp-0',/^4 RP$/);
+  assert.deepEqual(await scRows.filter({hasText:'SWARM'}).locator('td').allTextContents(),['16 / 16 +1','13 / 16']);
+  await click('#sc-telePark-0-plus');await has('#sc-total-0',/^85$/);
+  await click('#sc-minor-0-plus');await has('#sc-total-1',/^87$/);await has('#sc-rp-0',/^1 RP$/);
+  await click('#sc-minor-0-minus');await click('#sc-add-R-0');await has('#sc-total-0',/^93$/);await has('#sc-total-1',/^76$/);
+  await has('#sc-owner-0',/Красные \+8 за владение/);
+  await click('#sc-pop-0');await has('#sc-total-0',/^85$/);
+  await input('#sc-balls-1','p p x');await has('#sc-error',/латинские/);await gone('#sc-review');
+  assert.ok(await at('#sc-save').isDisabled());
+  await input('#sc-balls-1','p p r');await has('#sc-total-0',/^96$/);
+  await input('#sc-balls-1','');await shown('#sc-review');
+  await input('#sc-garden-1',56);await has('#sc-error',/56/);await input('#sc-garden-1',1);
+  await input('#sc-leave-0',3);await has('#sc-error',/до 2/);await input('#sc-leave-0',2);
+  await click('#sc-rules summary');await input('#sc-limit-2',2);await has('#sc-error',/ниже/);
+  await click('#sc-standard');await has('#sc-rp-0',/^4 RP$/);await input('#sc-limit-0',17);await has('#sc-rp-0',/^3 RP$/);
+  await choose('#sc-kind','PLAYOFF');await gone('#sc-rp-0');await gone('#sc-rules');
+  await choose('#sc-kind','QUALIFICATION');await has('#sc-rp-0',/^3 RP$/);
+  await click('#sc-standard');await click('#sc-rules summary');
+  await click('#sc-restore');await click('#dialog-close');await has('#sc-total-0',/^85$/);
+  const changedScore=JSON.parse(await download('#sc-save','score-variant.json'));
+  assert.equal(changedScore.trial.sides[0].telePark,2);assert.equal(changedScore.base.sides[0].telePark,1);
+  await click('#sc-restore');await click('#dialog .primary');await has('#sc-total-0',/^80$/);
+  await click('#sc-clear');await has('#dialog-title',/Заменить/);await click('#dialog .primary');
+  await choose('#sc-kind','PLAYOFF');await has('#sc-lead',/дополнительный матч/);
+  await at('#sc-file').setInputFiles(path.join(temp,'score-variant.json'));await click('#dialog .primary');await has('#sc-total-0',/^85$/);
+  await at('#sc-file').setInputFiles(asset('corrupt.json','{}'));await changed('sc-file-error','TEMIROBOT_SCORE');
+  await has('#sc-total-0',/^85$/);
+  await click('#sc-set-base');await click('#dialog .primary');await click('#sc-telePark-0-minus');
+  await click('#sc-restore');await click('#dialog .primary');await has('#sc-total-0',/^85$/);
+  await click('#sc-example');await click('#dialog .primary');
+  await tab('match');await has('#red-score',/^125$/);await has('#blue-score',/^119$/);
+  console.log('After-match score, transfer, RP, FLOWER order, limits, playoffs, import and recovery PASS');
   await click('#layers');await at('#line-est').uncheck();await at('#line-tags').uncheck();
   await page.keyboard.press('Escape');await gone('#layer-box');
   await click('#enlarge');await shown('body.expanded');
@@ -465,6 +507,11 @@ exercise(async({page,temp,base,file,root})=>{
     await page.setViewportSize({width,height});
     for(const key of ['match','crew','runs','season','navigation','log','labels']) {
       await tab(key);await sheet();
+      if(key==='season') {
+        await click('#to-score');await shown('#sc-review');await sheet();
+        await click('#sc-telePark-0-plus');await has('#sc-rp-0',/^4 RP$/);await sheet();
+        await click('#sc-example');await click('#dialog .primary');
+      }
       if(key==='log') {
         await click('#to-optics');await shown('#eye-view');await click('#eye-stand');await sheet();await click('#optics .actions a');
         await click('#to-practice');await shown('#obs-source');await sheet();
@@ -478,11 +525,14 @@ exercise(async({page,temp,base,file,root})=>{
       }
     }
   }
-  console.log('72 layout checks PASS');
+  console.log('80 layout checks PASS, plus 8 changed score cards');
   await page.goto(file);
   await verifyGame();await has('#connection',/Офлайн/);
   await click('#inspect-lens');await has('#dialog-body',/ID 34/);await click('#dialog-close');
   await gone('#settings');await shown('#offline');
+  await tab('season');await click('#to-score');await has('#sc-total-0',/^80$/);
+  await at('#sc-file').setInputFiles(path.join(temp,'score-replay.json'));
+  await changed('sc-total-0','^125$');await has('#sc-total-1',/^119$/);
   await tab('log');await click('#to-optics');await has('#eye-run',/SIM_COLORS/);
   await click('#eye-tags');await has('#eye-details',/Стабильно/);await tab('match');
   await choose('#sample-case','9');await verifyGame();

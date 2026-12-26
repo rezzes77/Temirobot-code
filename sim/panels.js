@@ -274,6 +274,7 @@
     $('season').append(viewIntro('Результаты сезона','Протоколы BIOBUZZ. В каждом матче два результата альянсов.','Срез на '+when),
       group('fields',picker('season-list','Выборка',category,seasonView),
         picker('season-stage','Этап',{qual:'Квалификация',playoff:'Плей-офф'},seasonView),
+        e('a',{href:'#score',id:'to-score',class:'btn outline'},T.icon('score'),'Пересчитать очки'),
         e('strong',{id:'season-size',class:'note'})),e('div',{id:'season-out',class:'stack'}));
     seasonView();
   }};

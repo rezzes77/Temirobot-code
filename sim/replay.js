@@ -17,18 +17,8 @@
   const dictionaries={state:enumList('states'),camera:enumList('cam'),event:events,
     place:'CARGO FLOWER CELL RESERVE FLOOR TRANSIT FALL ROLL'.split(' ')};
   function ranking(game) {
-    const points=game.frames.at(-1)[3],r=game.result;
-    const delta=points[0][0]-points[1][0];
-    if(game.kind==='PLAYOFF') {
-      ensure(r.rp.every(x=>x===-1) && r.playoff===(delta>0?'RED_WIN':delta<0?'BLUE_WIN':'ADDITIONAL_MATCH'));
-      return;
-    }
-    ensure(r.playoff==='');
-    points.forEach((p,i)=>{
-      const tips=p[6]+p[7], mobility=p[3]+p[4]+p[5];
-      const win=p[0]>points[1-i][0]?3:delta===0?1:0;
-      ensure(r.rp[i]===win+Number(tips>=4)+Number(tips>=7)+Number(mobility>=16));
-    });
+    const {trial}=T.scoring.evaluate(T.scoring.transfer(game));
+    ensure(game.result.playoff===(game.kind==='PLAYOFF'?trial.outcome:''));
   }
   function validateKey(a) {
     ensure(isList(a,6) && within(a[0],1,999999999));
@@ -122,8 +112,8 @@
     }
     ensure(d.event[g.events[0][1]]==='START' && d.event[g.events.at(-1)[1]]==='SETTLED' && last===g.frames.at(-1)[0]);
     ensure(visited.size===boundaries.size);
-    ranking(g);
     Object.defineProperty(g,'locations',{value:locations,enumerable:false});
+    ranking(g);
     return g;
   }
   function bundled(encoded) {

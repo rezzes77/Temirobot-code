@@ -6,7 +6,7 @@ const assert=require('node:assert/strict');
 const gunzip=require('node:zlib').gunzipSync;
 globalThis.window=globalThis;
 globalThis.document={documentElement:{dataset:{engine:'offline'}}};
-for(const f of ['base','examples','replay','season','study','navigation','reader','demo','marks','crew-demo','validity']) require('../../sim/'+f+'.js');
+for(const f of ['base','examples','scoring','replay','season','study','navigation','reader','demo','marks','crew-demo','validity']) require('../../sim/'+f+'.js');
 require('../../sim/observations.js');
 require('../../sim/trace.js');
 require('../../sim/survey.js');
@@ -341,12 +341,75 @@ function logs() {
   rejects(()=>R.parse(csv(...repeated,...repeated,...repeated,...repeated,...repeated,line(1))));
 }
 
+function scoring() {
+  const S=Temi.scoring;
+  const ex=S.example();
+  const totals=s=>S.evaluate(s).trial.rows.map(r=>[r.total,r.rp]);
+  assert.deepEqual(totals(ex),[[80,0],[82,3]]);
+  ex.trial.sides[0].telePark++;
+  assert.deepEqual(totals(ex),[[85,4],[82,0]]);
+  ex.trial.sides[0].minor++;
+  assert.deepEqual(totals(ex),[[85,1],[87,3]]);
+  ex.trial.sides[0].teleTips++;
+  assert.deepEqual(totals(ex),[[105,5],[87,0]]);
+  ex.trial.sides[0].major++;
+  assert.deepEqual(totals(ex),[[105,2],[107,3]]);
+  ex.limits=[20,5,9];
+  assert.deepEqual(totals(ex),[[105,0],[107,3]]);
+  ex.kind='PLAYOFF';
+  assert.deepEqual(totals(ex),[[105,null],[107,null]]);
+  const blank=S.sheet();
+  assert.deepEqual(totals(blank),[[0,1],[0,1]]);
+  blank.kind='PLAYOFF';
+  check(S.evaluate(blank).trial.outcome==='ADDITIONAL_MATCH');
+  assert.deepEqual(S.load(S.serialize(ex)),ex);
+  check(S.evaluate(ex).base.rows[0].total===80);
+  for(const change of [
+    s=>s.format='old',s=>s.seed='unknown',s=>s.seed=-1,s=>s.limits=[16,7,4],s=>s.limits=[16,0,0],
+    s=>s.kind=1,s=>s.trial.sides[1].leave=3,s=>s.trial.sides[0].telePark=NaN,
+    s=>s.trial.sides[0].minor=-1,s=>s.trial.sides[1].major=100,s=>s.trial.sides[1].teleTips=.1,
+    s=>s.trial.sides[0].garden='1',s=>s.base.sides.pop(),s=>s.trial.flowers[0]='X',
+    s=>s.trial.flowers[1]='R\n',s=>s.trial.flowers[2]='BB'.repeat(5),
+    s=>s.trial.flowers[3]='P'.repeat(41),s=>s.trial.sides[0].cell=56,
+    s=>s.trial.score=888,s=>s.extra='x',s=>s.base=null
+  ]) {const copy=S.copy(ex);change(copy);rejects(()=>S.evaluate(copy));}
+  for(const text of ['','{}','[0]','undefined',' '.repeat(20000)])rejects(()=>S.load(text));
+  const flowers=['RPPBP','BR','PPPP','PPRBRP'];
+  const mixed=S.scoring({sides:S.blank().sides,flowers}).rows;
+  check(mixed[0].bottom===10&&mixed[1].bottom===5&&mixed[0].owned===16&&mixed[1].owned===10);
+  let matches=0;
+  for(const group of ['season','nonadvancement']) {
+    const file='data/'+group+'/scores.csv.gz';
+    const rows=gunzip(fs.readFileSync(path.join(root,file))).toString().trimEnd().split('\n');
+    const header=rows[0].split(',');
+    check(header.length===29 && header[18]==='flowers' && rows.length%2===1);
+    const bits=n=>(n&1)+((n>>1)&1);
+    const side=r=>S.side(bits(+r[11]),bits(+r[12]),bits(+r[13]),+r[14],+r[15],+r[16],+r[17],+r[20],+r[21]);
+    for(let i=1;i<rows.length;i+=2) {
+      const a=rows[i].split(','),b=rows[i+1].split(',');
+      check(a[0]===b[0] && a[1]===b[1] && a[18]===b[18]);
+      const state={sides:[side(a),side(b)],flowers:a[18].split('/')};
+      const result=S.scoring(state,a[2]==='Quals'?'QUALIFICATION':'PLAYOFF');
+      [a,b].forEach((r,j)=>{
+        const v=result.rows[j];
+        check(v.bottom+v.owned===+r[19] && v.credit===+r[22] && v.auto===+r[23] &&
+          v.tele===+r[24] && v.total===+r[25] && v.bonus.every((n,k)=>n===+r[26+k]),file+' row '+(i+j));
+      });
+      matches++;
+    }
+  }
+  check(matches===18557);
+  console.log('Training score PASS',matches,'recorded results,',2*matches,'alliance scores, example, limits and errors');
+}
+
 function replays() {
   const keys=new Set();
   let snapshots=0;
   for(const a of TEMIROBOT_EXAMPLES) {
     const raw=gunzip(Buffer.from(a[7],'base64')).toString();
     const g=Q.validate(JSON.parse(raw));
+    const review=Temi.scoring.transfer(g);
+    check(review.seed===g.seed && review.kind===g.kind && review.base!==review.trial);
     check(Temi.key(Q.makeKey(g))===Temi.key(a));
     keys.add(Temi.key(a));
     check(g.result.trace===a[6] && g.result.stopMs<=29300);
@@ -356,6 +419,8 @@ function replays() {
     for(const [i,f] of g.frames.entries()) {
       check(g.locations[i].every((p,id)=>p[0]===id));
       check(f[3].every(p=>p[1]+p[2]+p[12]===p[0]));
+      const model=Temi.scoring.scoring(Temi.scoring.project(f[3],g.locations[i]),g.kind);
+      check(model.rows.every((r,n)=>r.total===f[3][n][0] && r.owned===f[3][n][9] && r.bottom===f[3][n][10]));
       if(f[0]>=158000 || (f[0]>=30000 && f[0]<38000)) check(f[1].every(r=>!r[10]&&!r[11]));
     }
   }
@@ -366,6 +431,7 @@ function replays() {
     g=>g.route[0][2]=-1,g=>g.result.stopMs=30000,g=>g.result.rp[0]=-1,g=>g.result.playoff='BLUE_WIN',
     g=>g.frames.pop(),g=>g.frames[0][5].pop(),g=>g.frames[0][5][0][0]=1,g=>g.frames[0][5][0][3]=9,
     g=>g.frames[0][3][0][1]++,g=>g.frames[0][1][0][5]++,g=>g.frames[150][1][0][10]=1,
+    g=>{const p=g.frames.at(-1)[3][0]; p[9]+=2;p[2]+=2;p[0]+=2;},
     g=>g.frames.at(-1)[1][2][11]=1,g=>g.frames[1][0]=225,g=>g.events.at(-1)[0]--,
     g=>g.events.find(v=>v[1]===2)[0]++,g=>g.frames[7][4][9]=99999,g=>g.names.place.reverse(),
     g=>g.frames[7][4][20].push([4,321,50,20,99]),g=>g.names.stage[0]='FORGED',g=>g.frames[0][1][1][6]=9,
@@ -427,6 +493,6 @@ function charts() {
   for(const [i,r] of TEMIROBOT_NAV.track.entries()) check(r[0]===100*i && r.length===14 && r.every(Number.isFinite));
 }
 (async()=>{
-  compareSeason();lessons();observers();logs();traces();survey();replays();await labels();charts();
+  compareSeason();scoring();lessons();observers();logs();traces();survey();replays();await labels();charts();
   console.log('Board input contracts PASS',count,'checks');
 })().catch(err=>{console.error(err);process.exitCode=1;});

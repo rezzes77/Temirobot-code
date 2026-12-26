@@ -5,6 +5,7 @@
   const sectionNames={match:'Матч',crew:'Duo',runs:'Серии',season:'Сезон',navigation:'Навигация',log:'Журнал',labels:'Разметка'};
   sectionNames.practice='Наблюдатель';
   sectionNames.optics='Limelight';
+  sectionNames.score='Пересчёт очков';
   let page;
   function menu(isOpen) {
     $('pages').classList.toggle('open',isOpen);
@@ -22,7 +23,7 @@
     page=id;
     for(const el of $$('.view')) el.hidden=el.id!==id;
     for(const a of $$('#pages a')) {
-      if(a.hash==='#'+(['practice','optics'].includes(id)?'log':id)) a.setAttribute('aria-current','page');
+      if(a.hash==='#'+(['practice','optics'].includes(id)?'log':id==='score'?'season':id)) a.setAttribute('aria-current','page');
       else a.removeAttribute('aria-current');
     }
     document.title=sectionNames[id]+' · Temirobot BIOBUZZ';
