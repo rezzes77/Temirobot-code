@@ -6,7 +6,7 @@
 |---|---|---|
 | Жёлтый POLLEN, красный и синий NECTAR | [biobuzz.py](../limelight/biobuzz.py), один SnapScript BB26.3, предполагается свободный слот 1 | Diagnostics → Temirobot ColorCheck |
 | Четыре группы по четыре AprilTag | Встроенный Fiducial, 36h11, предполагается свободный слот 2 | Diagnostics → Temirobot TagCheck |
-| Чёрный тренировочный шар | Старый [black_balls_9.py](../limelight/black_balls_9.py) | Отдельный Temirobot BallCheck по [инструкции BB9.5](LIMELIGHT_9.md) |
+| Чёрный тренировочный шар | Старый [black_balls_9.py](../limelight/black_balls_9.py) | В [BallCheck](LIMELIGHT_9.md) X читает активный 0, A запрашивает переход на 9. Это единственный режим с таким переключением |
 
 [Карта настроек](../limelight/next-config.json) нужна для сверки значений. Это локальный формат команды. В кнопку Upload его подавать нельзя. Заводской экспорт конкретной версии прошивки можно получить только с самой камеры. Конфигурация Android хранится в [LimelightConfig](../android/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/config/LimelightConfig.java). После согласованной смены слотов синхронно поменяйте конфигурацию, JSON, тесты и пересоберите APK.
 
