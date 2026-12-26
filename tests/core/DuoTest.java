@@ -27,6 +27,7 @@ public final class DuoTest implements OutputGuard.Sink,OutputGuard.Check,Session
     final OutputGuard guard;
     Inputs in;
     long now;
+    java.util.function.LongSupplier liveClock;
     int opens,homes,prepares,writes,released,vetoAt=-1,detachAt=-1;
     boolean link=true,stop,denyDuo,injectB;
     double[] power=new double[8];
@@ -42,7 +43,7 @@ public final class DuoTest implements OutputGuard.Sink,OutputGuard.Check,Session
         loop=new Session(this,control,guard);
     }
     public Inputs read(long t) { return in; }
-    public long nowMs() { return now; }
+    public long nowMs() { return liveClock==null ? now : liveClock.getAsLong(); }
     public boolean allowed() { return link && !stop && control.crew().owners(in.driver,in.observer); }
     public boolean permitsDuo(Command c) {
         if (writes==vetoAt) {

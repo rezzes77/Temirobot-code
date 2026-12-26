@@ -51,6 +51,7 @@ def jvm(out):
                   "tests.RulesTest","tests.SeasonOracle"])
     for name in tests:
         run("java","-ea","-cp",out,name)
+    run("java","-ea","-Xmx64m","-cp",out,"tests.Durability","--fast","6")
     run("java","-ea","-cp",out,"tests.SeasonOracle","data/nonadvancement/scores.csv.gz")
     simulate(out)
 
@@ -85,6 +86,16 @@ def stress(out,options):
     if not (out/"tests/Soak.class").exists():
         compile_core(out)
     run("java","-Xmx384m","-ea","-cp",out,"tests.Soak",*options)
+
+
+def duration(out,options):
+    compile_core(out)
+    count=int(options[0]) if options else 1
+    if not 1<=count<=1000:
+        raise ValueError("Specify between 1 and 1000 matches")
+    print("Real time, synthetic inputs only. Allow",158*count,"seconds plus setup.",flush=True)
+    run("java","-ea","-Xms16m","-Xmx64m","-XX:ActiveProcessorCount=2","-XX:+UseSerialGC","-cp",out,
+        "tests.Durability","--paced",count,*options[1:])
 
 
 def replay(out):
@@ -207,11 +218,12 @@ def main():
     stages=["layout","jvm","python","legacy","sdk","vision","stress","replay","simulator"]
     android_stages=["projects","tasks","assemble","unit","lint"]
     parser.add_argument("target",nargs="?",default="check",
-        choices=stages+android_stages+["check","all","prepare","android","pack","simulate"])
-    parser.add_argument("options",nargs="*",help="stress [count [seed [new-trace.csv]]]")
+        choices=stages+android_stages+["check","all","prepare","android","pack","simulate","duration"])
+    parser.add_argument("options",nargs="*",help="stress [count [seed [new-trace.csv]]] or duration [count [UTC-stop]]")
     args=parser.parse_args()
-    if args.options and args.target!="stress":
-        parser.error("options are for stress")
+    if args.options and (args.target not in ("stress","duration") or
+                         len(args.options)>(2 if args.target=="duration" else 3)):
+        parser.error("invalid options for "+args.target)
     if args.target=="check": selected=stages
     elif args.target=="all": selected=stages+android_stages
     elif args.target=="android": selected=android_stages
@@ -228,6 +240,7 @@ def main():
             "simulate":lambda:simulate(core), "simulator":simulator,
             "replay":lambda:replay(core), "prepare":prepare, "layout":menu, "jvm":lambda:jvm(core),
             "sdk":lambda:sdk(adapter), "stress":lambda:stress(core,args.options),
+            "duration":lambda:duration(core,args.options),
             "python":python_tests, "legacy":legacy, "vision":lambda:vision(dest),
             "projects":lambda:gradle("projects"), "tasks":lambda:gradle("tasks","--all","--warning-mode","all"),
             "assemble":android, "unit":lambda:gradle(":TeamCode:testDebugUnitTest"),
@@ -236,6 +249,8 @@ def main():
         }
         for name in selected:
             path=logs/(name+".log")
+            if name=="duration":
+                print("Real time. 158 s per match. Progress in",path,flush=True)
             begin=time.monotonic()
             rc=0
             with path.open("w",encoding="utf-8",buffering=1) as stream, redirect_stdout(stream),redirect_stderr(stream):
@@ -271,6 +286,7 @@ def main():
                             "LimelightBallsTest PASS","LLPacketTest PASS","SeasonPacketTest PASS",
                             "Season stream","SeasonVision PASS","TagBench PASS","Tag pixels","SeasonVisionTest PASS","FieldEval PASS",
                             "DuoTest PASS","RecorderTest","InventoryProofTest","NavigationTest","NavigationBench",
+                            "Durability PASS","us=n/","wall_s=","WheelAgreementTest","StrategyTest","FieldTest","MatchSuite",
                             "PASS BIOBUZZ","RulesTest","SeasonOracle PASS","Black9 PASS","Ran ","SOURCE ZIP")):
                         print(" ",row)
     return result

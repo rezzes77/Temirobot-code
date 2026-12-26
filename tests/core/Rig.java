@@ -65,6 +65,8 @@ public final class Rig implements OutputGuard.Sink, OutputGuard.Check, Session.S
     final OutputGuard guard;
     final Mode mode;
     long clock;
+    Session session;
+    java.util.function.LongSupplier liveClock;
     int writes, prepares, opens, zeros, positions, failAt=-1, failPrepare=-1, stopAt=-1;
     Role failZero;
     boolean allowed=true, badRead, released, wasOpen, checkingAfterStop;
@@ -110,7 +112,7 @@ public final class Rig implements OutputGuard.Sink, OutputGuard.Check, Session.S
         wasOpen=v==p.mechanisms.open;
     }
     @Override public boolean allowed() { return allowed; }
-    @Override public long nowMs() { return clock; }
+    @Override public long nowMs() { return liveClock==null ? clock : liveClock.getAsLong(); }
     @Override public Inputs read(long now) {
         if (badRead) throw new IllegalStateException("read");
         return provided;
@@ -119,6 +121,12 @@ public final class Rig implements OutputGuard.Sink, OutputGuard.Check, Session.S
     boolean off() { for (double x:power) if (x!=0) return false; return true; }
     Command step(long now,Inputs i) {
         clock=now;
+        if (session!=null) {
+            provided=i;
+            Command c=session.tick(now);
+            invariant(c,i);
+            return c;
+        }
         Command c=control.step(now,i);
         if (traceIo) record(c.state+"/"+c.mech.state+" "+c.reason);
         guard.apply(c);
