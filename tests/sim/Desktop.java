@@ -1,0 +1,123 @@
+package tests.sim;
+
+import com.sun.net.httpserver.Headers;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.util.HashSet;
+import java.util.Set;
+
+/** Local practice tool only. No filesystem API, uploads, robot connection, credentials or remote assets. */
+public final class Desktop {
+    private final HttpServer server;
+    private final String host,origin;
+    private final Set<String> files=new HashSet<>();
+
+    private Desktop() throws IOException {
+        try (BufferedReader lines=new BufferedReader(new InputStreamReader(asset("files.txt"),StandardCharsets.US_ASCII))) {
+            String name;
+            while ((name=lines.readLine())!=null) {
+                if (!name.matches("[a-z0-9_-]+\\.(js|html|css|svg|woff2)")) throw new IOException("asset manifest");
+                files.add(name);
+            }
+        }
+        if (!files.contains("index.html")) throw new IOException("incomplete practice board");
+        server=HttpServer.create(new InetSocketAddress(InetAddress.getByName("127.0.0.1"),0),8);
+        host="127.0.0.1:"+server.getAddress().getPort();
+        origin="http://"+host;
+        server.createContext("/",this::handle);
+    }
+    private static InputStream asset(String path) throws IOException {
+        InputStream in=Desktop.class.getResourceAsStream("/board/"+path);
+        if (in==null) throw new IOException("missing asset in simulator jar");
+        return in;
+    }
+    private static byte[] data(String path) throws IOException {
+        try (InputStream in=asset(path); ByteArrayOutputStream out=new ByteArrayOutputStream()) {
+            byte[] buffer=new byte[16384]; int n;
+            while ((n=in.read(buffer))!=-1) out.write(buffer,0,n);
+            if (path.equals("index.html")) return new String(out.toByteArray(),StandardCharsets.UTF_8)
+                .replace("data-engine=\"offline\"","data-engine=\"desktop\"").getBytes(StandardCharsets.UTF_8);
+            return out.toByteArray();
+        }
+    }
+    private static String mime(String path) {
+        if (path.endsWith(".js")) return "text/javascript; charset=utf-8";
+        if (path.endsWith(".css")) return "text/css; charset=utf-8";
+        if (path.endsWith(".svg")) return "image/svg+xml";
+        if (path.endsWith(".woff2")) return "font/woff2";
+        return "text/html; charset=utf-8";
+    }
+    private static void reply(HttpExchange e,int code,String mime,byte[] data) throws IOException {
+        Headers response=e.getResponseHeaders();
+        response.set("Content-Type",mime);
+        response.set("Cache-Control","no-store");
+        response.set("X-Content-Type-Options","nosniff");
+        response.set("Referrer-Policy","no-referrer");
+        response.set("Cross-Origin-Resource-Policy","same-origin");
+        response.set("Content-Security-Policy","default-src 'self'; img-src 'self' data: blob:; "
+            +"style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'");
+        e.sendResponseHeaders(code,data.length);
+        try (OutputStream body=e.getResponseBody()) { body.write(data); }
+    }
+    private static void text(HttpExchange e,int code,String message) throws IOException {
+        reply(e,code,"text/plain; charset=utf-8",message.getBytes(StandardCharsets.UTF_8));
+    }
+    private void handle(HttpExchange e) throws IOException {
+        try {
+            Headers h=e.getRequestHeaders();
+            String path=e.getRequestURI().getRawPath();
+            if (!e.getRemoteAddress().getAddress().isLoopbackAddress() || !host.equals(h.getFirst("Host"))
+                    || (h.containsKey("Origin") && !origin.equals(h.getFirst("Origin")))) {
+                text(e,403,"Local simulator only"); return;
+            }
+            if (path.length()>160 || e.getRequestURI().getRawQuery()!=null) { text(e,400,"Bad request"); return; }
+            if (path.equals("/api/stop") && e.getRequestMethod().equals("POST")
+                    && "yes".equals(h.getFirst("X-Temirobot-Stop")) && origin.equals(h.getFirst("Origin"))) {
+                text(e,200,"Stopped");
+                Thread exit=new Thread(()->server.stop(1),"temirobot-exit");
+                exit.setDaemon(false); exit.start(); return;
+            }
+            if (!e.getRequestMethod().equals("GET")) { text(e,405,"GET only"); return; }
+            if (path.startsWith("/api/run/")) {
+                try {
+                    Scenario s=ReplayCli.parse(path.substring(9).split("/",-1));
+                    reply(e,200,"application/json; charset=utf-8",Trace.generate(s).getBytes(StandardCharsets.UTF_8));
+                } catch (IllegalArgumentException bad) {
+                    text(e,400,"Invalid scenario");
+                } catch (RuntimeException|AssertionError bug) {
+                    System.err.println("Simulation failed for "+path);
+                    bug.printStackTrace(System.err);
+                    text(e,500,"Model invariant failed");
+                }
+                return;
+            }
+            String name=path.equals("/")?"index.html":path.substring(1);
+            if (files.contains(name)) reply(e,200,mime(name),data(name));
+            else text(e,404,"Not found");
+        } finally { e.close(); }
+    }
+    public static void main(String[] args) throws IOException {
+        Desktop app=new Desktop();
+        app.server.start();
+        String link=app.origin+"/";
+        System.out.println("Temirobot BIOBUZZ   "+link);
+        System.out.println("Local practice simulator. Stop with Ctrl+C or the exit button.");
+        if (args.length==0 || args[0].equals("--open")) {
+            try {
+                if (java.awt.Desktop.isDesktopSupported()) java.awt.Desktop.getDesktop().browse(URI.create(link));
+            } catch (RuntimeException|IOException unavailable) {
+                System.out.println("Open the link above in your browser.");
+            }
+        }
+    }
+}

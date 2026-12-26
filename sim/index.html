@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="ru" data-type="software" data-engine="offline">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="page-type" content="software">
+  <meta name="site-kind" content="software">
+  <meta name="description" content="Локальный симулятор FTC BIOBUZZ для команды Temirobot. Разбор матчей, сценариев и журналов тренировок.">
+  <meta name="theme-color" content="#f2f4f3">
+  <title>Temirobot · Симулятор FTC BIOBUZZ</title>
+  <link rel="icon" href="mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="board.css">
+  <link rel="stylesheet" href="analysis.css">
+  <script defer src="base.js"></script>
+  <script defer src="examples.js"></script>
+  <script defer src="season.js"></script>
+  <script defer src="navigation.js"></script>
+  <script defer src="study.js"></script>
+  <script defer src="demo.js"></script>
+  <script defer src="field.js"></script>
+  <script defer src="replay.js"></script>
+  <script defer src="match.js"></script>
+  <script defer src="panels.js"></script>
+  <script defer src="reader.js"></script>
+  <script defer src="logs.js"></script>
+  <script defer src="marks.js"></script>
+  <script defer src="labels.js"></script>
+  <script defer src="boot.js"></script>
+</head>
+<body>
+  <header class="top">
+    <a class="skip" href="#workspace">К содержанию</a>
+    <div class="top-inner wrap">
+      <h1>
+        <a class="brand" href="#match" aria-label="Temirobot · FTC BIOBUZZ, к матчу">
+          <img src="mark.svg" width="33" height="36" alt="">
+          <span>Temirobot<small>FTC BIOBUZZ</small></span>
+        </a>
+      </h1>
+      <nav aria-label="Рабочие разделы" id="pages">
+        <a href="#match" aria-current="page"><i data-i="field"></i>Матч</a>
+        <a href="#runs"><i data-i="compare"></i>Серии</a>
+        <a href="#season"><i data-i="cup"></i>Сезон</a>
+        <a href="#navigation"><i data-i="route"></i>Навигация</a>
+        <a href="#log"><i data-i="pulse"></i>Журнал</a>
+        <a href="#labels"><i data-i="focus"></i>Разметка</a>
+      </nav>
+      <div class="top-actions">
+        <span id="connection"><i data-i="laptop"></i>Локально</span>
+        <button id="help" class="icon" aria-label="Открыть справку" title="Справка и клавиши"><i data-i="help"></i></button>
+        <button id="close-app" class="icon" aria-label="Завершить симулятор" title="Завершить локальный симулятор" hidden><i data-i="power"></i></button>
+        <button id="menu" class="icon" aria-label="Меню" aria-controls="pages" aria-expanded="false"><i data-i="menu"></i></button>
+      </div>
+    </div>
+  </header>
+  <main id="workspace" tabindex="-1">
+    <section id="match" class="view" aria-label="Матч BIOBUZZ" data-enter>
+      <div class="match-grid wrap">
+      <div class="mobile-jump">
+        <button id="to-controls" class="link"><i data-i="field"></i>Сценарий</button>
+        <button id="to-telemetry" class="link"><i data-i="pulse"></i>Телеметрия</button>
+        <button id="to-examples" class="link"><i data-i="library"></i>Повторы</button>
+      </div>
+      <aside class="panel controls" tabindex="-1">
+        <div class="row title">
+          <h2>Сценарий</h2>
+          <button class="icon small" id="examples" aria-label="Открыть готовые повторы" title="Готовые повторы"><i data-i="library"></i></button>
+        </div>
+        <form id="settings" class="settings" hidden>
+          <fieldset>
+            <legend>Альянс Temirobot</legend>
+            <div class="seg">
+              <label><input type="radio" name="side" value="RED" checked><span><b class="dot red"></b>Красный</span></label>
+              <label><input type="radio" name="side" value="BLUE"><span><b class="dot blue"></b>Синий</span></label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>Профиль AUTO</legend>
+            <div id="profiles" class="profiles"></div>
+          </fieldset>
+          <label>Этап турнира
+            <select name="kind"><option value="QUALIFICATION">Квалификация</option><option value="PLAYOFF">Плей-офф</option></select>
+          </label>
+          <label>Условия<select id="condition" name="variant"></select></label>
+          <label>Проверка сбоя<select id="failure" name="fault"></select></label>
+          <div>
+            <label for="seed">Номер старта</label>
+            <div class="row seed-row">
+              <input type="number" id="seed" name="seed" min="1" max="999999999" step="1" value="27000000" required>
+              <button type="button" id="dice" class="icon outline" title="Другой номер старта" aria-label="Выбрать другой номер старта"><i data-i="shuffle"></i></button>
+            </div>
+          </div>
+          <button type="submit" class="btn primary" id="run"><i data-i="refresh"></i>Рассчитать матч</button>
+        </form>
+        <div id="offline" class="settings">
+          <div id="sample-info"></div>
+          <fieldset><legend>Профиль AUTO</legend><div class="profiles" id="sample-profiles"></div></fieldset>
+          <label>Готовый повтор<select id="sample-case"></select></label>
+          <div id="sample-desc" class="callout"></div>
+          <button class="btn primary" id="open-library"><i data-i="library"></i>Выбрать повтор</button>
+        </div>
+        <div class="actions actions-file">
+          <button class="btn quiet" id="save-json" disabled title="Скачать весь матч в JSON"><i data-i="save"></i>Сохранить</button>
+          <button class="btn quiet" id="load-json" title="Открыть повтор JSON"><i data-i="folder"></i>Открыть</button>
+          <input id="json-file" type="file" accept=".json,application/json" hidden>
+        </div>
+        <p id="scenario-msg" class="error" role="alert" hidden></p>
+        <button type="button" id="to-field" class="link"><i data-i="up"></i>К полю</button>
+      </aside>
+      <section class="stage" aria-label="Поле и воспроизведение" tabindex="-1">
+        <div class="scorebar">
+          <button class="team side-red" id="points-red" title="Показать разбивку очков">
+            <span><b class="dot red"></b>Красные</span><strong id="red-score">0</strong>
+          </button>
+          <div class="match-clock"><span id="phase">AUTO</span><strong id="clock">0:30.0</strong></div>
+          <button class="team side-blue" id="points-blue" title="Показать разбивку очков">
+            <strong id="blue-score">0</strong><span>Синие<b class="dot blue"></b></span>
+          </button>
+          <div class="tools">
+            <button id="layers" class="icon dark" aria-label="Слои поля" title="Слои поля" aria-controls="layer-box" aria-expanded="false"><i data-i="layers"></i></button>
+            <button id="enlarge" class="icon dark" aria-label="Развернуть поле" title="Развернуть поле"><i data-i="expand"></i></button>
+          </div>
+        </div>
+        <div class="rink">
+          <canvas id="arena" width="820" height="820" role="img" aria-label="Поле BIOBUZZ, вид со стороны зрителей"></canvas>
+          <div class="layer-pop" id="layer-box" hidden>
+            <label><input type="checkbox" id="line-true" checked>След робота</label>
+            <label><input type="checkbox" id="line-plan" checked>План AUTO</label>
+            <label><input type="checkbox" id="line-est" checked>Одометрия</label>
+            <label><input type="checkbox" id="line-eye" checked>Обзор камеры</label>
+            <label><input type="checkbox" id="line-tags" checked>Номера меток</label>
+          </div>
+          <p id="board-alert" role="alert" hidden></p>
+        </div>
+        <div class="playback">
+          <div class="transport">
+            <button class="icon dark" id="rewind" title="В начало (Home)" aria-label="В начало"><i data-i="first"></i></button>
+            <button class="icon dark" id="prev" title="На секунду назад (←)" aria-label="На секунду назад"><i data-i="prev"></i></button>
+            <button class="icon go" id="play" title="Запустить повтор (пробел)" aria-label="Запустить повтор" disabled><i data-i="play"></i></button>
+            <button class="icon dark" id="next" title="На секунду вперёд (→)" aria-label="На секунду вперёд"><i data-i="next"></i></button>
+            <label for="timeline" class="play-label elapsed-label"><span>Время</span><b id="elapsed">0:00.0</b></label>
+            <label for="speed" class="play-label speed-label">Темп</label>
+            <select id="speed" aria-label="Скорость воспроизведения">
+              <option value="0.25">¼×</option><option value="0.5">½×</option><option value="1" selected>1×</option>
+              <option value="2">2×</option><option value="4">4×</option><option value="8">8×</option><option value="16">16×</option>
+            </select>
+            <button class="icon dark" id="score-open" title="Разобрать очки" aria-label="Разобрать очки"><i data-i="score"></i></button>
+          </div>
+          <div class="seek">
+            <div class="segments" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+            <div id="marks" aria-hidden="true"></div>
+            <input id="timeline" type="range" min="0" max="158000" step="100" value="0" aria-label="Время от начала матча">
+          </div>
+          <div class="jump">
+            <button data-at="0">AUTO</button><button data-at="30000">Переход</button>
+            <button data-at="38000">TeleOp</button><button data-at="98000">Последняя минута</button>
+            <button data-at="end">Итог</button>
+          </div>
+        </div>
+      </section>
+      <aside class="panel monitor" tabindex="-1">
+        <div class="row title">
+          <h2>Телеметрия</h2><span id="robot-tag" class="tag">R1</span>
+        </div>
+        <div class="camera">
+          <div class="row camera-top"><span><i data-i="camera"></i>Виртуальная камера</span><b id="frame-age">—</b></div>
+          <button id="inspect-lens" type="button" title="Номера и координаты в кадре" aria-label="Разобрать кадр виртуальной камеры">
+            <canvas id="lens" width="640" height="480" aria-label="Виртуальная проекция объектов и меток" role="img"></canvas>
+            <span><i data-i="focus"></i></span>
+          </button>
+          <div class="row camera-bottom"><span id="frame-mode"></span><span id="quality"></span></div>
+        </div>
+        <dl class="readings" id="readings"></dl>
+        <div class="events">
+          <div class="row title"><h3>События</h3><button class="link" id="all-events">Открыть все<i data-i="east"></i></button></div>
+          <div class="event-list" id="recent"></div>
+        </div>
+      </aside>
+      </div>
+    </section>
+    <section id="runs" class="view sheet wrap" hidden></section>
+    <section id="season" class="view sheet wrap" hidden></section>
+    <section id="navigation" class="view sheet wrap" hidden></section>
+    <section id="log" class="view sheet wrap" hidden></section>
+    <section id="labels" class="view sheet wrap" hidden></section>
+    <noscript>Для локального просмотра включите JavaScript в браузере.</noscript>
+  </main>
+  <dialog id="dialog" aria-labelledby="dialog-title">
+    <div class="row title dialog-top">
+      <h2 id="dialog-title"></h2>
+      <button id="dialog-close" class="icon" aria-label="Закрыть окно"><i data-i="close"></i></button>
+    </div>
+    <div id="dialog-body"></div>
+  </dialog>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>

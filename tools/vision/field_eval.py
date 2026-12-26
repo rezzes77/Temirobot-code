@@ -105,7 +105,11 @@ def score(path):
                 colors[split][LABELS[k]].add([o for o in found if o[0]==k],
                                             [o for o in truth if o[0]==k],first=True)
             hits,labels,_=ev.match(found,truth)
+            with (path.parent/image).open('rb') as raw:
+                original=hashlib.file_digest(raw,'sha256').hexdigest()
             details.append(dict(image=image,scenario=scenario,split=split,flags=flags,
+                         file_sha256=original,width=w,height=h,
+                         truth=[[LABELS[k],x,y,r] for k,x,y,r in truth],
                          count=int(packet[2]),correct=len(hits),missed=[i for i in range(len(truth)) if i not in labels],
                          predictions=[dict(label=LABELS[k],cx=round(x,2),cy=round(y,2),r=round(r,2),
                          confidence=round(float(q),4),matched=i in hits)
@@ -136,6 +140,10 @@ def self_test():
     total=report['results']['example']['total']
     assert total['precision']>.80 and total['recall']>.70
     assert report['series']['empty']['recall'] is None
+    for item in report['details']:
+        assert item['file_sha256']==hashlib.sha256((EXAMPLES.parent/item['image']).read_bytes()).hexdigest()
+        assert item['correct']+len(item['missed'])==len(item['truth'])
+        assert item['correct']==sum(p['matched'] for p in item['predictions'])
     head=','.join(COLUMNS)+'\n'
     sample='a.png,room,tune,320,240,POLLEN,4,5,12\n'
     empty='b.png,room,test,320,240,NONE,,,\n'

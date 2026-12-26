@@ -1,0 +1,237 @@
+"""Self-contained Java practice board and deterministic experiments. Standard library only."""
+import argparse
+from base64 import b64encode
+from pathlib import Path
+import gzip
+from hashlib import sha256
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import zipfile
+
+from report import ROOT, RAW, PROFILES, FAULTS, VARIANTS, KINDS, SIDES, analyze, plan, require, script, OUTPUT
+
+BOARD = ROOT / "sim"
+WORK = ROOT / ".verify"
+JAVA = ROOT / "android/TeamCode/src/main/java"
+SAMPLE = BOARD / "examples.js"
+DEMOS = BOARD / "demo.js"
+JAR = WORK / "Temirobot-Simulator.jar"
+EXEC = ["java", "-ea", "-XX:ActiveProcessorCount=2", "-XX:+UseSerialGC", "-Xms24m", "-Xmx88m"]
+ASSET = re.compile(r"[a-z0-9_-]+\.(js|html|css|svg|woff2)")
+MANIFEST = b"Manifest-Version: 1.0\r\nMain-Class: tests.sim.Desktop\r\n\r\n"
+
+
+def execute(*command):
+    subprocess.run(list(map(str, command)), check=True, cwd=ROOT)
+
+
+def compile_sources(classes):
+    source = sorted((ROOT / "tests/sim").glob("*.java"))
+    classes.mkdir(exist_ok=True)
+    execute("javac", "-J-Xmx144m", "-J-XX:ActiveProcessorCount=2", "--release", "8", "-encoding", "UTF-8",
+            "-Xlint:all,-options", "-Werror", "-implicit:class", "-sourcepath", JAVA, "-d", classes, *source)
+
+
+def write_file(z, path, data):
+    info = zipfile.ZipInfo(path, date_time=(2026, 1, 1, 0, 0, 0))
+    info.external_attr = 0o100644 << 16
+    z.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=6)
+
+
+def build_jar(classes, destination):
+    files = sorted(p for p in BOARD.iterdir() if p.is_file() and ASSET.fullmatch(p.name))
+    names = [p.name for p in files]
+    markup = (BOARD / "index.html").read_text(encoding="utf-8")
+    assets = {path for path in re.findall(r'(?:src|href)="([^"]+)"', markup) if not path.startswith("#")}
+    require(assets == set(names) - {"index.html"}, "sim asset mismatch "+str(assets ^ (set(names)-{"index.html"})))
+    require({"examples.js", "season.js", "navigation.js", "study.js", "demo.js", "boot.js"} <= assets, "missing assets")
+    demonstrations(check=True)
+    dest = destination.resolve()
+    require(dest.suffix.lower() == ".jar" and (dest == JAR.resolve() or not dest.exists()), "choose a new jar")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=dest.parent) as temp:
+        work = Path(temp) / "board.jar"
+        with zipfile.ZipFile(work, "x") as z:
+            write_file(z, "META-INF/MANIFEST.MF", MANIFEST)
+            for p in sorted(classes.rglob("*.class")):
+                name = p.relative_to(classes).as_posix()
+                require(name.startswith(("org/firstinspires/ftc/teamcode/", "tests/sim/")), name)
+                require(not any(seg in name for seg in ("/hardware/", "/opmode/", "/camera/")), name)
+                require(b"com/qualcomm/" not in p.read_bytes(), name)
+                write_file(z, name, p.read_bytes())
+            write_file(z, "board/files.txt", ("\n".join(names)+"\n").encode("ascii"))
+            for path in files:
+                require(not path.is_symlink() and path.stat().st_size < 5_000_000, path)
+                write_file(z, "board/"+path.name, path.read_bytes())
+        with zipfile.ZipFile(work) as z:
+            require(z.testzip() is None, "jar CRC")
+        os.replace(work, dest)
+    print("Simulator JAR PASS", dest, sha256(dest.read_bytes()).hexdigest())
+
+
+def sample_keys():
+    for side, kind, seed in (("RED", "QUALIFICATION", 27000000), ("BLUE", "PLAYOFF", 27000003)):
+        for profile in PROFILES:
+            yield seed, side, kind, profile, "BASE", "NONE"
+    for fault in FAULTS[1:]:
+        yield 27000000, "RED", "QUALIFICATION", "BALANCED", "BASE", fault
+    for variant in VARIANTS[1:]:
+        yield 27000000, "RED", "QUALIFICATION", "BALANCED", variant, "NONE"
+    for seed in (27000002, 27000074):
+        yield seed, "RED", "PLAYOFF", "BALANCED", "BASE", "NONE"
+
+
+def demonstrations(check):
+    """Only committed sample data is embedded. Training logs are never included in releases."""
+    rows = {name: (ROOT / f"data/demo/{name}.csv").read_text(encoding="utf-8") for name in ("duo", "robot")}
+    src = "// Generated from data/demo. Synthetic observations.\nwindow.TEMIROBOT_DEMO=" + \
+          json.dumps(rows, ensure_ascii=True, separators=(",", ":")) + ";\n"
+    if check:
+        require(DEMOS.read_text(encoding="ascii") == src, "changed bundled log")
+    else:
+        DEMOS.write_text(src, encoding="ascii")
+
+
+def check_trace(raw, key):
+    data = json.loads(raw)
+    require(data["format"] == "TEMIROBOT_1" and data["model"] == 1, "trace version")
+    require(tuple(data[k] for k in ("seed", "side", "kind", "profile", "variant", "fault")) == key, "trace key")
+    frames, names = data["frames"], data["names"]
+    require(791 <= len(frames) <= 851 and frames[-1][0] >= 158000, "trace length")
+    require(data["main"] == SIDES.index(key[1])*2, "trace actor")
+    require(data["result"]["stopMs"] <= 29300, "AUTO duration")
+    places = [None]*56
+    for i, (t, robots, hives, scores, sensor, updates) in enumerate(frames):
+        require(t == 200*i or (i+1 == len(frames) and t == 200*i-100), "frame time")
+        require(len(robots) == 4 and len(hives) == len(scores) == 2 and len(sensor) == 21, "frame schema")
+        ids = set()
+        for change in updates:
+            k, place, owner, layer, x, y, z = change
+            require(0 <= k < 56 and k not in ids and 0 <= place < len(names["place"]), "piece id")
+            ids.add(k)
+            require(0 <= layer < 16 and -1 <= owner < 4 and 0 < z < 4096, "piece dimensions")
+            places[k] = (names["place"][place], owner, layer)
+        require(None not in places, "missing initial snapshot")
+        observed = [0]*4
+        cell = [0]*2
+        for label, n, _ in places:
+            if label == "CARGO":
+                observed[n] += 1
+            elif label == "CELL":
+                cell[n] += 1
+        for j, bot in enumerate(robots):
+            require(len(bot) == 18 and 0 <= bot[7] <= bot[6] == observed[j] <= bot[8] <= 4, "recorded custody")
+            if 30000 <= t < 38000 or t >= 158000:
+                require(bot[10:12] == [0, 0], "nonzero terminal speed")
+        for j, score in enumerate(scores):
+            require(len(score) == 13 and score[0] == score[1]+score[2]+score[12], "replay score")
+            require(score[8] == cell[j]*2 and hives[j][1] == cell[j], "upward CELL mismatch")
+        for oid, x, y, r, q in sensor[20]:
+            require((0 <= oid < 56 or -45 <= oid <= -30) and 0 <= x < 320 and 0 <= y < 240
+                    and r >= 1 and 0 <= q <= 100, "virtual image")
+    time = -1
+    for t, event, actor, _ in data["events"]:
+        require(time <= t <= frames[-1][0] and 0 <= event < len(names["event"]) and 0 <= actor <= 6, "event order")
+        time = t
+    require(names["event"][data["events"][-1][1]] == "SETTLED", "unfinished")
+    return data["result"]["trace"]
+
+
+def reference_rows(keys):
+    want = set(keys)
+    found = {}
+    with gzip.open(RAW, "rt", encoding="ascii") as stream:
+        next(stream)
+        for line in stream:
+            seed, side, kind, variant, fault, profile, more = line.split(",", 6)
+            key = int(seed), side, kind, profile, variant, fault
+            if key in want:
+                found[key] = more.rstrip().rsplit(",", 1)[-1]
+    require(want == found.keys(), "sample outside study")
+    return found
+
+
+def examples(classes, temp, check):
+    samples = []
+    keys = list(sample_keys())
+    ref = reference_rows(keys)
+    for i, key in enumerate(keys):
+        path = temp / f"replay{i}.json"
+        execute(*EXEC, "-cp", classes, "tests.sim.ReplayCli", *key, path)
+        raw = path.read_bytes()
+        path.unlink()
+        digest = check_trace(raw, key)
+        require(digest == ref[key], f"replay changed {key}")
+        data = bytearray(gzip.compress(raw, compresslevel=6, mtime=0))
+        data[9] = 255   # portable gzip OS marker
+        samples.append([*key, digest, b64encode(data).decode("ascii")])
+    prefix = "// Generated virtual replays. No camera recordings.\nwindow.TEMIROBOT_EXAMPLES="
+    if check:
+        from base64 import b64decode
+        text = SAMPLE.read_text(encoding="ascii")
+        require(text.startswith(prefix), "example wrapper")
+        previous = json.loads(text[len(prefix):].rstrip(";\n"))
+        require(len(previous) == len(samples), "sample count")
+        for a, b in zip(previous, samples):
+            require(a[:-1] == b[:-1] and gzip.decompress(b64decode(a[-1])) == gzip.decompress(b64decode(b[-1])),
+                    "stale embedded game")
+    else:
+        SAMPLE.write_text(prefix + json.dumps(samples, separators=(",", ":")) + ";\n", encoding="ascii")
+    print("Embedded games PASS", len(samples), "bytes", SAMPLE.stat().st_size)
+
+
+def compare_quick(path):
+    small = analyze(path, True)
+    raw = sha256()
+    with gzip.open(RAW, "rb") as stream:
+        raw.update(stream.readline())
+        for actual, quick in zip(plan(), plan(True)):
+            for i in range(actual[-1]*4):
+                row = stream.readline(1024)
+                if i < quick[-1]*4:
+                    raw.update(row)
+        require(not stream.read(1) and raw.hexdigest() == small["digest"], "quick replay changed")
+    print("Paired smoke PASS", small["games"], small["digest"])
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("target", choices=["jar", "examples", "check", "full", "quick", "run", "demos"])
+    p.add_argument("--output", type=Path, help="new output JAR or CSV.gz file")
+    args = p.parse_args()
+    if args.target == "demos":
+        require(not args.output, "unexpected output option")
+        demonstrations(check=False)
+        return
+    require(shutil.which("javac") and shutil.which("java"), "JDK 21 required")
+    require(not args.output or args.target in ("jar", "full", "quick"), "unexpected output option")
+    WORK.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=WORK, prefix="practice ") as directory:
+        temp = Path(directory)
+        classes = temp / "classes"
+        compile_sources(classes)
+        if args.target in ("examples", "check"):
+            examples(classes, temp, args.target == "check")
+        if args.target in ("full", "quick", "check"):
+            full = args.target == "full"
+            path = (args.output or (temp/"matches.csv.gz")).resolve()
+            require(not path.exists(), "choose a new output file")
+            execute(*EXEC, "-cp", classes, "tests.sim.Batch", "full" if full else "quick", path)
+            if full:
+                report = analyze(path)
+                require(OUTPUT.read_text(encoding="utf-8") == script(report), "changed full experiment")
+                print("Full study PASS", report["games"], report["digest"])
+            else:
+                compare_quick(path)
+        if args.target in ("jar", "check", "run"):
+            build_jar(classes, args.output or JAR)
+    if args.target == "run":
+        execute(*EXEC, "-jar", JAR, "--open")
+
+
+if __name__ == "__main__":
+    main()

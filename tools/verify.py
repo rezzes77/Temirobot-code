@@ -68,6 +68,19 @@ def simulate(out):
     print("Integrated viewer",WORK/"integration.html")
 
 
+def simulator():
+    run(sys.executable,"-B","tools/sim/report.py","--check")
+    run(sys.executable,"-B","tools/sim/build.py","check")
+    if shutil.which("node"):
+        major=int(sp.check_output(["node","-p","process.versions.node.split('.')[0]"],text=True))
+        if major>=18:
+            for js in sorted((ROOT/"sim").glob("*.js")):
+                run("node","--check",js)
+            run("node","--max-old-space-size=96","tools/sim/test_inputs.cjs")
+            return
+    print("SKIP optional JavaScript contracts: Node 18+ not installed. No Node needed to use the simulator.")
+
+
 def stress(out,options):
     if not (out/"tests/Soak.class").exists():
         compile_core(out)
@@ -165,13 +178,16 @@ def apk_info():
         if a.testzip() or "AndroidManifest.xml" not in a.namelist():
             raise ValueError("Damaged APK")
         dex=b"".join(a.read(n) for n in a.namelist() if n.endswith(".dex"))
-        for name in ["Driver","MatchAuto","Inspect","DryRun","PortCheck","PracticeDrive","PracticeManual",
-                     "IntakeCheck","FeederCheck","ShooterCheck","VisionCheck","BallCheck","AutoCheck"]:
+        for name in ["Driver","MatchAuto","Inspect","DryRun","PortCheck","PracticeDrive","PracticeManual","PracticeDuo",
+                     "IntakeCheck","FeederCheck","ShooterCheck","VisionCheck","BallCheck","ColorCheck","TagCheck","AutoCheck"]:
             if f"Lorg/firstinspires/ftc/teamcode/opmode/{name};".encode() not in dex:
                 raise ValueError("Missing "+name)
-        for name in ["Ltests/Fixture;","Ltests/Rig;","Ltests/IntegratedMatch;","Lorg/firstinspires/myamircode/teamcode/MyAmirAuto;"]:
+        for name in ["Ltests/Fixture;","Ltests/Rig;","Ltests/IntegratedMatch;","Ltests/sim/","Lcom/sun/net/httpserver/",
+                     "Lorg/firstinspires/myamircode/teamcode/MyAmirAuto;"]:
             if name.encode() in dex:
                 raise ValueError("Unexpected "+name)
+        if any(n.startswith(("sim/","board/","assets/sim/")) or n.endswith("games.csv.gz") for n in a.namelist()):
+            raise ValueError("Desktop-only simulator data in APK")
     import json
     metadata=json.loads((build/"output-metadata.json").read_text())
     if metadata["applicationId"]!="com.qualcomm.ftcrobotcontroller":
@@ -188,7 +204,7 @@ def android():
 def main():
     os.chdir(ROOT)
     parser=argparse.ArgumentParser(description=__doc__)
-    stages=["layout","jvm","python","legacy","sdk","vision","stress","replay"]
+    stages=["layout","jvm","python","legacy","sdk","vision","stress","replay","simulator"]
     android_stages=["projects","tasks","assemble","unit","lint"]
     parser.add_argument("target",nargs="?",default="check",
         choices=stages+android_stages+["check","all","prepare","android","pack","simulate"])
@@ -209,7 +225,7 @@ def main():
         core=dest/"core";core.mkdir()
         adapter=dest/"sdk";adapter.mkdir()
         actions={
-            "simulate":lambda:simulate(core),
+            "simulate":lambda:simulate(core), "simulator":simulator,
             "replay":lambda:replay(core), "prepare":prepare, "layout":menu, "jvm":lambda:jvm(core),
             "sdk":lambda:sdk(adapter), "stress":lambda:stress(core,args.options),
             "python":python_tests, "legacy":legacy, "vision":lambda:vision(dest),
