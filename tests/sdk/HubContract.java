@@ -192,7 +192,8 @@ public final class HubContract {
     private static void passive() {
         for (Mode mode : Mode.values()) {
             Bench b = new Bench();
-            Hub hub = mode == Mode.NAMED || mode == Mode.MANUAL ? Hub.unverified(b, mode) : instance(b, mode);
+            Hub hub = mode == Mode.NAMED || mode == Mode.MANUAL || mode == Mode.DUO
+                    ? Hub.unverified(b, mode) : instance(b, mode);
             hub.initializeImu();
             for (Role role : Role.values()) hub.describe(role);
             check(hub.ports.conflict.isEmpty() && !hub.ports.ok(Role.FL), "unconfirmed " + mode);
@@ -457,6 +458,78 @@ public final class HubContract {
             tick();
             b.stopped();
         }
+    }
+
+    private static final class CrewTrial implements OutputGuard.Check {
+        final Bench b=new Bench(true);
+        final Gamepad d=pad(),o=pad();
+        final Hub hub;
+        final Controller control;
+        final OutputGuard guard;
+        final Inputs.Pad a=new Inputs.Pad(),z=new Inputs.Pad();
+
+        CrewTrial(boolean alias) {
+            if (alias) b.devices.put("frontRight",b.devices.remove("AmirRight"));
+            o.setGamepadId(8);
+            hub=new Hub(b,Mode.DUO);
+            control=new Controller(Mode.DUO,hub.ports,Profile.Plan.HOLD,0);
+            check(control.blocked().isEmpty() && hub.p.duoByName,"Duo discovery");
+            guard=new OutputGuard(hub.ports,hub,this,false,null,false);
+            check(b.writes()==0,"Duo INIT");
+        }
+        @Override public boolean allowed() { return d.getGamepadId()==7 && o.getGamepadId()==8; }
+        @Override public long nowMs() { return b.now; }
+        @Override public boolean permitsDuo(Command c) {
+            Pads.live(d,a); Pads.live(o,z);
+            return control.crew().permits(a,z,c);
+        }
+        Command step(boolean releaseBumper) {
+            Inputs i=new Inputs(); i.link=true;
+            Pads.read(d,i.driver); Pads.read(o,i.observer);
+            hub.read(b.now,i);
+            Command c=control.step(b.now,i);
+            if (releaseBumper) o.right_bumper=false;
+            guard.apply(c); b.now+=20;
+            return c;
+        }
+        void tick(int n) { for (int j=0;j<n;j++) step(false); }
+    }
+
+    private static void withTwoPads() {
+        for (boolean alias:new boolean[]{false,true}) {
+            CrewTrial t=new CrewTrial(alias);
+            Gamepad d=t.d, o=t.o;
+            Bench b=t.b;
+            o.a=d.a=true; t.tick(3);
+            check(b.writes()==0,"Duo pre-held A");
+            d.a=o.a=false; t.tick(1);
+            d.a=o.a=true; t.tick(1); d.a=o.a=false; t.tick(16);
+            o.dpad_down=true; t.tick(1); o.dpad_down=false; t.tick(1);
+            check(t.control.lastStatus().exact && t.control.lastStatus().high==0,"GP2 count");
+            for (Wire w:b.wires.values()) if (w.role.motor() && w.role!=Role.SPINNER) {
+                Direction sign=reversed(w.role)?Direction.REVERSE:Direction.FORWARD;
+                check(w.writes.get(1).equals("setDirection "+sign),"Duo preserves sign "+w.role);
+            }
+            d.right_bumper=true; t.tick(1);
+            d.left_stick_y=-1; o.right_bumper=true;
+            t.tick(26);
+            check(b.wire(Role.FL).command==1 && b.wire(Role.FR).command==-1 &&
+                    b.wire(Role.BL).command==1 && b.wire(Role.BR).command==-1,"T4 mix");
+            check(b.wire(Role.INTAKE).command==-1,"Duo simultaneous pickup");
+            check(b.wire(Role.GATE).writes.isEmpty(),"unexpected gate");
+            check(t.step(true).manualVeto,"live GP2 veto");
+            b.stopped();
+            t.guard.stop("QUIT"); b.stopped();
+            check(b.voltageReads==0 && b.wire(Role.GATE).writes.isEmpty(),"unused devices");
+        }
+        Bench duplicate=new Bench(true);
+        duplicate.devices.put("backRight",duplicate.devices.get("shooterRight"));
+        mappingBlocked(duplicate,Mode.DUO,"DUP");
+        CrewTrial noLive=new CrewTrial(false);
+        OutputGuard missingPermit=new OutputGuard(noLive.hub.ports,noLive.hub,noLive.b,false,null);
+        missingPermit.apply(vector(0));
+        check(noLive.b.writes()==0,"Duo with no live check");
+        groups++;
     }
 
     private static void manualDiscovery() {
@@ -800,6 +873,7 @@ public final class HubContract {
         discovery();
         namedDiscovery();
         namedDrive();
+        withTwoPads();
         manualDiscovery();
         manualControls();
         driver();

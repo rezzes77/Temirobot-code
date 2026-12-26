@@ -59,6 +59,7 @@ def check():
         "Temirobot Driver":("TeleOp","Match"),
         "Temirobot Drive":("TeleOp","Practice"),
         "Temirobot Manual":("TeleOp","Practice"),
+        "Temirobot Duo":("TeleOp","Practice"),
         "Temirobot Auto":("Autonomous","Match"),
         "Temirobot Inspect":("TeleOp","Diagnostics"),
         "Temirobot IntakeCheck":("TeleOp","Diagnostics"),

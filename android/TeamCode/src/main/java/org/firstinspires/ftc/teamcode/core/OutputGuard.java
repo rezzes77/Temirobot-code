@@ -18,6 +18,8 @@ public final class OutputGuard {
         boolean allowed(); // fresh DS, STOP, current owner
         long nowMs();
         default boolean permits(Command c) { return true; }
+        // Duo must supply live revalidation of BOTH gamepads. A default check cannot arm it.
+        default boolean permitsDuo(Command c) { return false; }
         default boolean held(Role r) { return true; }
     }
     private final Ports ports;
@@ -59,7 +61,7 @@ public final class OutputGuard {
             stop(failure);
             return false;
         }
-        if (!waitForRelease && check.permits(c)) return true;
+        if (!waitForRelease && check.permits(c) && (!p.duoByName || check.permitsDuo(c))) return true;
         if (!p.wheelsByName) { stop(failure); return false; }
         // An input can change between two hardware writes. Cancel this whole vector.
         if (!waitForRelease && armed) zero();

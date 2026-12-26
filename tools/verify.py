@@ -45,7 +45,7 @@ def compile_core(out):
 def jvm(out):
     compile_core(out)
     tests=TESTS.copy()
-    tests.extend(["tests.InventoryProofTest","tests.VisionFlowTest","tests.SeasonVisionTest",
+    tests.extend(["tests.InventoryProofTest","tests.DuoTest","tests.VisionFlowTest","tests.SeasonVisionTest",
                   "tests.RulesTest","tests.SeasonOracle"])
     for name in tests:
         run("java","-ea","-cp",out,name)
@@ -250,7 +250,7 @@ def main():
                             "MechanismsTest PASS","VisionTest PASS","VisionFlowTest PASS","HubContract PASS",
                             "LimelightBallsTest PASS","LLPacketTest PASS","SeasonPacketTest PASS",
                             "Season stream","SeasonVision PASS","TagBench PASS","Tag pixels","SeasonVisionTest PASS","FieldEval PASS",
-                            "InventoryProofTest","RulesTest","SeasonOracle PASS","Black9 PASS","Ran ","SOURCE ZIP")):
+                            "DuoTest PASS","InventoryProofTest","RulesTest","SeasonOracle PASS","Black9 PASS","Ran ","SOURCE ZIP")):
                         print(" ",row)
     return result
 

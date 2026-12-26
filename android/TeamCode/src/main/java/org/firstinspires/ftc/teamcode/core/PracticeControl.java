@@ -9,7 +9,8 @@ import static org.firstinspires.ftc.teamcode.config.Profile.*;
 
 /** Driver-supervised MyAmircode practice. No sensor, inventory or speed claims. */
 final class PracticeControl {
-    private enum Stage { NEUTRAL, CONFIRM, RELEASE, RUN }
+    enum Stage { NEUTRAL, CONFIRM, RELEASE, RUN }
+    Stage stage() { return stage; }
     private Stage stage=Stage.NEUTRAL;
     private final Ports ports;
     private final Profile p;

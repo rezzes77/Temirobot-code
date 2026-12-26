@@ -57,6 +57,10 @@ public final class Pads {
     public static void read(Gamepad source, Pad p) {
         Gamepad g=new Gamepad();
         g.copy(source);
+        live(g,p);
+    }
+    /** Read into preallocated scratch only for a veto. Never grant motion from this read. */
+    public static void live(Gamepad g,Pad p) {
         p.id=g.getGamepadId();
         p.linked=p.id>=0;
         p.system=g.guide || g.back || g.start || g.ps || g.options || g.share;

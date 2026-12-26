@@ -25,7 +25,7 @@ public final class Profile {
     }
     public final EnumMap<Role, Pin> pins = new EnumMap<>(Role.class);
     /** T2 and T3 share the named chassis. Only T3 also uses the MyAmircode mechanisms. */
-    public final boolean wheelsByName, manualByName;
+    public final boolean wheelsByName, manualByName, duoByName;
     public static final double MANUAL_IN=-1, MANUAL_OUT=1;
     public static final double MANUAL_LEFT=-.85, MANUAL_RIGHT=MANUAL_LEFT*.85;
     public static final double MANUAL_HOME=.85, MANUAL_OPEN=.30;
@@ -61,10 +61,11 @@ public final class Profile {
     }
     public Lane lane() { return alliance == Alliance.BLUE ? blue : red; }
 
-    private Profile() { this(false,false); }
-    private Profile(boolean wheelsByName, boolean manualByName) {
+    private Profile() { this(false,false,false); }
+    private Profile(boolean wheelsByName, boolean manualByName,boolean duoByName) {
         this.wheelsByName=wheelsByName;
         this.manualByName=manualByName;
+        this.duoByName=duoByName;
         String[] hints = {"frontLeft","AmirRight","backLeft","backRight","intake","shooterLeft",
                 "shooterRight","spinner","servo","","","","","imu","Webcam 1",""};
         for (Role r : Role.values()) pins.put(r, new Pin(hints[r.ordinal()], r == Role.FR ? "frontRight" : ""));
@@ -78,11 +79,12 @@ public final class Profile {
     }
     public static Profile unverified() { return new Profile(); }
     /** MyAmircode uses two independent sides. This does not certify the chassis for AUTO. */
-    public static Profile namedDrive() { return named(false); }
-    public static Profile namedManual() { return named(true); }
-    private static Profile named(boolean manual) {
-        Profile p=new Profile(true,manual);
-        p.version=manual ? "T4-manual" : "T4-drive";
+    public static Profile namedDrive() { return named(false,false); }
+    public static Profile namedManual() { return named(true,false); }
+    public static Profile namedDuo() { return named(true,true); }
+    private static Profile named(boolean manual, boolean duo) {
+        Profile p=new Profile(true,manual,duo);
+        p.version=duo ? "T5-duo" : manual ? "T4-manual" : "T4-drive";
         p.driveLimit=1.0;
         p.layout=Layout.DIFFERENTIAL_4;
         p.pins.get(Role.FL).sign=-1;

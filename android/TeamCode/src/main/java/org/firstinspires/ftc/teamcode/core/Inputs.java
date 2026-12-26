@@ -2,6 +2,8 @@ package org.firstinspires.ftc.teamcode.core;
 
 import org.firstinspires.ftc.teamcode.scoring.Mechanisms;
 import org.firstinspires.ftc.teamcode.vision.VisionSample;
+import org.firstinspires.ftc.teamcode.vision.ColorDetections;
+import org.firstinspires.ftc.teamcode.vision.AprilTagLocalization;
 
 /** Owned by one loop iteration. All times on nanoTime / 1e6, except elapsed match ms. */
 public final class Inputs {
@@ -21,7 +23,13 @@ public final class Inputs {
     public final Pad driver = new Pad(), observer = new Pad();
     public final Mechanisms.Input sensors = new Mechanisms.Input();
     public VisionSample vision = VisionSample.none();
-    public boolean stop, link, stationary, positionValid, cameraAvailable;
+    // Read-only operator observations. Never consumed as the calibrated UVC VisionSample.
+    public ColorDetections colors;
+    public AprilTagLocalization.Cluster sticker;
+    public long cameraAgeMs=-1;
+    public String cameraNote="OFF";
+    public int tagCount;
+    public boolean stop, link, stationary, positionValid, cameraAvailable, assignedPadLost;
     public double xCm = Double.NaN, headingDeg = Double.NaN, yawRate = Double.NaN;
     public double obstacleCm = Double.NaN, voltage = Double.NaN;
 }

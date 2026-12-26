@@ -1,6 +1,7 @@
 package org.firstinspires.ftc.teamcode.core;
 
 import org.firstinspires.ftc.teamcode.config.Ports;
+import org.firstinspires.ftc.teamcode.config.CrewMap;
 import org.firstinspires.ftc.teamcode.config.Profile;
 import org.firstinspires.ftc.teamcode.rules.MatchTimer;
 import org.firstinspires.ftc.teamcode.config.Profile.*;
@@ -13,7 +14,7 @@ import org.firstinspires.ftc.teamcode.vision.VisionSample;
 
 /** Per START. State never crosses the AUTO to TELEOP boundary. No Android APIs. */
 public final class Controller {
-    public enum Mode { INSPECT, DRY, PORT, TELEOP, AUTO, NAMED, MANUAL }
+    public enum Mode { INSPECT, DRY, PORT, TELEOP, AUTO, NAMED, MANUAL, DUO }
     public static final int AUTO_MS=MatchTimer.AUTO_MS, TELEOP_MS=MatchTimer.TELEOP_MS;
     public static int periodMs(Mode mode) { return mode==Mode.AUTO ? AUTO_MS : TELEOP_MS; }
     private final Mode mode;
@@ -22,6 +23,7 @@ public final class Controller {
     private final Profile p;
     private final Drive drive;
     private final PracticeControl practice;
+    private final TeleOpManager crew;
     private final long start, deadline;
     private final GameMechanismInterface mechanisms;
     private final Route route;
@@ -36,10 +38,14 @@ public final class Controller {
     private Layout preview=Layout.DIFFERENTIAL_4;
 
     public Controller(Mode mode, Ports ports, Plan plan, long now) {
+        this(mode,ports,plan,now,CrewMap.STANDARD);
+    }
+    public Controller(Mode mode, Ports ports, Plan plan, long now,CrewMap keys) {
         this.mode=mode; this.ports=ports; this.p=ports.p; start=last=now;
         deadline=start+periodMs(mode)-p.stopMarginMs;
         drive=new Drive(p);
-        practice=mode==Mode.MANUAL ? new PracticeControl(ports,drive) : null;
+        practice=mode==Mode.MANUAL || mode==Mode.DUO ? new PracticeControl(ports,drive) : null;
+        crew=mode==Mode.DUO && p.duoByName ? new TeleOpManager(p,practice,keys) : null;
         field=p.fieldRelative;
         selected=p.benchRole;
         boolean auto=mode==Mode.AUTO;
@@ -49,16 +55,21 @@ public final class Controller {
         blocked=block(plan);
     }
     public boolean driveOnly() { return driveOnly; }
-    public int driverId() { return driverId; }
+    public int driverId() { return crew==null ? driverId : crew.driver(); }
+    public TeleOpManager crew() { return crew; }
     public boolean manualGateEnabled() { return practice!=null && practice.gateEnabled(); }
-    void manualVeto() { if (practice!=null) practice.interrupt(); }
+    void manualVeto() {
+        if (crew!=null) crew.veto();
+        else if (practice!=null) practice.interrupt();
+    }
     public String blocked() { return blocked; }
     public boolean pollenMode() { return route != null && route.pollenMode(); }
     public Mechanisms.Output lastStatus() { return prior; }
     private String block(Plan plan) {
         if (mode==Mode.INSPECT) return "READ_ONLY";
-        if (p.wheelsByName != (mode==Mode.NAMED || mode==Mode.MANUAL)
-                || p.manualByName != (mode==Mode.MANUAL)) return "PROFILE_MODE";
+        if (p.wheelsByName != (mode==Mode.NAMED || mode==Mode.MANUAL || mode==Mode.DUO)
+                || p.manualByName != (mode==Mode.MANUAL || mode==Mode.DUO)
+                || p.duoByName != (mode==Mode.DUO)) return "PROFILE_MODE";
         if (!p.timesOk()) return "TIMING";
         if (mode==Mode.DRY) return "";
         if (!ports.conflict.isEmpty()) return ports.conflict;
@@ -107,10 +118,18 @@ public final class Controller {
         if (in.stop) return halt(out,"STOP");
         if (!blocked.isEmpty()) return halt(out,blocked);
         if (!in.link) return halt(out,"LINK");
+        if (in.assignedPadLost) return halt(out,"PAD_CHANGED");
         if (expired(now)) return halt(out,"DEADLINE_OR_GAP");
         last=now;
         boolean auto=mode==Mode.AUTO;
         Pad g=in.driver;
+        if (crew!=null) {
+            out.expiresMs=Math.min(deadline,now+p.leaseMs);
+            crew.step(now,dt,deadline,in,out);
+            if (out.halt) return halt(out,out.reason);
+            prior=out.mech;
+            return out;
+        }
         if (p.wheelsByName && driverId<0 && !g.linked) {
             out.reason="ASSIGN_GP1";
             return out;

@@ -32,7 +32,7 @@ public final class Hub implements OutputGuard.Sink, GameMechanismInterface.Prese
     private long voltageAt=-1;
 
     public Hub(HardwareMap map, Mode mode) {
-        this(map,mode,mode==Mode.MANUAL ? Profile.namedManual()
+        this(map,mode,mode==Mode.DUO ? Profile.namedDuo() : mode==Mode.MANUAL ? Profile.namedManual()
                 : mode==Mode.NAMED ? Profile.namedDrive() : Profile.robot());
     }
     /** The only alternate factory always starts with every channel unverified. */
@@ -161,7 +161,7 @@ public final class Hub implements OutputGuard.Sink, GameMechanismInterface.Prese
     }
     public void read(long now, Inputs in) { read(now,in,false); }
     public void read(long now, Inputs in, boolean driveOnly) {
-        if (mode==Mode.INSPECT || mode==Mode.PORT || mode==Mode.NAMED || mode==Mode.MANUAL) return;
+        if (mode==Mode.INSPECT || mode==Mode.PORT || p.wheelsByName) return;
         Mechanisms.Input m=in.sensors;
         m.sampleMs=now;
         double heading=Double.NaN;

@@ -58,11 +58,11 @@ public final class Recorder implements AutoCloseable {
         String key=state+"_"+why+"_"+status.collected+"_"+status.released;
         if (at>=0 && (ms<=at || (ms-at<100 && key.equals(previous)))) return;
         previous=key; at=ms;
-        long age=c.issuedMs-i.vision.timeMs;
+        long age=i.cameraAgeMs>=0 ? i.cameraAgeMs : c.issuedMs-i.vision.timeMs;
         offer(clean(run)+","+clean(profile)+","+phase+","+ms+","+clean(state)+","+clean(why)+","
             +status.low+","+status.high+","+status.collected+","+status.released+","
             +measured(i.sensors.leftTps)+","+measured(i.sensors.rightTps)+","+measured(i.voltage)+","
-            +(i.vision.timeMs>0 && age>=0 ? Long.toString(age) : "")+","+dt);
+            +((i.cameraAgeMs>=0 || i.vision.timeMs>0) && age>=0 ? Long.toString(age) : "")+","+dt);
     }
     @Override public void close() { finished=true; }
     /** Tests may wait for the writer AFTER outputs were stopped. */

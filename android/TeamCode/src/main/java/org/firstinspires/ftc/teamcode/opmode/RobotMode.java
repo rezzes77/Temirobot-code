@@ -15,6 +15,7 @@ import org.firstinspires.ftc.teamcode.scoring.Mechanisms;
 
 abstract class RobotMode extends LinearOpMode implements Session.Source, OutputGuard.Check {
     private final Mode mode;
+    private final DuoPanel duo;
     private Hub hub;
     private FtcCamera camera;
     private Controller control;
@@ -31,10 +32,13 @@ abstract class RobotMode extends LinearOpMode implements Session.Source, OutputG
     private long lastTelemetry=-1, hardEnd;
     private int page;
 
-    RobotMode(Mode mode) { this.mode=mode; }
+    RobotMode(Mode mode) { this.mode=mode; duo=mode==Mode.DUO ? new DuoPanel() : null; }
     @Override public long nowMs() { return System.nanoTime()/1000000L; }
     private boolean link() { return NetworkConnectionHandler.getInstance().isPeerConnected(); }
     @Override public boolean allowed() {
+        if (duo!=null && (!duo.setup.owners(gamepad1.getGamepadId(),gamepad2.getGamepadId())
+                || gamepad2.start || gamepad2.back || gamepad2.ps || gamepad2.guide
+                || gamepad2.share || gamepad2.options)) return false;
         return isStarted() && !isStopRequested() && link() && nowMs()<hardEnd-hub.p.stopMarginMs
             && (mode==Mode.AUTO || (gamepad1.getGamepadId()>=0 && gamepad1.getGamepadId()==control.driverId()
                 && !gamepad1.start && !gamepad1.back && !gamepad1.guide && !gamepad1.ps
@@ -45,6 +49,9 @@ abstract class RobotMode extends LinearOpMode implements Session.Source, OutputG
         if (mode==Mode.MANUAL) return Pads.permitManual(gamepad1,c,hub.p.deadband);
         if (mode==Mode.NAMED) return c.quiet() || Pads.permitDrive(gamepad1);
         return mode!=Mode.TELEOP || Pads.permitMatch(gamepad1,c,hub.p.deadband);
+    }
+    @Override public boolean permitsDuo(Command c) {
+        return duo!=null && duo.permits(gamepad1,gamepad2,control.crew(),c);
     }
     @Override public boolean held(Role role) {
         return role==hub.p.benchRole && gamepad1.right_bumper && gamepad1.right_trigger>=.8
@@ -73,12 +80,17 @@ abstract class RobotMode extends LinearOpMode implements Session.Source, OutputG
                 return;
             }
             if (!locked) choice=Plan.HOLD;
-            control=new Controller(mode,hub.ports,choice,start);
+            if (duo!=null && !duo.setup.owners(gamepad1.getGamepadId(),gamepad2.getGamepadId())) {
+                telemetry.addData("STOP","Duo requires both pads and GP1 X lock at INIT"); telemetry.update();
+                return;
+            }
+            control=duo==null ? new Controller(mode,hub.ports,choice,start)
+                    : new Controller(mode,hub.ports,choice,start,duo.setup.keys());
             boolean passive=mode==Mode.DRY || !control.blocked().isEmpty();
             guard=new OutputGuard(hub.ports,hub,this,passive,mode==Mode.PORT ? hub.p.benchRole : null,control.driveOnly());
             session=new Session(this,control,guard);
             run="T"+Long.toString(System.currentTimeMillis(),36);
-            if (mode==Mode.AUTO || mode==Mode.TELEOP) {
+            if (mode==Mode.AUTO || mode==Mode.TELEOP || duo!=null) {
                 try {
                     File folder=hardwareMap.appContext.getExternalFilesDir(null);
                     if (folder!=null) log=Recorder.start(new File(folder,"temirobot"),run);
@@ -92,10 +104,12 @@ abstract class RobotMode extends LinearOpMode implements Session.Source, OutputG
                 timing.tick(now,hub.p.maxTickMs);
                 Command c=session.tick(now);
                 Inputs in=session.latest;
+                if (duo!=null) duo.remember(now,c);
                 if (mode==Mode.DRY) preview.accept(c);
                 if (c.afterFeed && camera!=null) camera.afterFeed();
                 if (in!=null && log!=null)
-                    log.record(run,hub.p.version,mode.name(),now-start,timing.interval(),in,c,control.lastStatus(),guard.reason);
+                    log.record(run,hub.p.version,duo==null ? mode.name() : "TELEOP",
+                            now-start,timing.interval(),in,c,control.lastStatus(),guard.reason);
                 if (in!=null) event=indicator.update(now,c,control.lastStatus(),in.driver.y);
                 if (in!=null && (c.halt || due(now))) show(now,in,c);
                 if (in==null && c.halt) { telemetry.addData("STOP",c.reason); telemetry.update(); }
@@ -106,7 +120,7 @@ abstract class RobotMode extends LinearOpMode implements Session.Source, OutputG
                         if (due(nowMs())) {
                             telemetry.addData("STOP",c.reason);
                             telemetry.addData("Run",run+" failed zero writes "+guard.zeroFailures);
-                            if (mode==Mode.MANUAL) telemetry.addLine("Gate position unknown. Check with mentor.");
+                            if (hub.p.manualByName) telemetry.addLine("Gate position unknown. Check with mentor.");
                             if ((mode==Mode.AUTO || mode==Mode.TELEOP) && hub.p.mechanisms.exitSensor)
                                 telemetry.addData("Confirmed exits",control.lastStatus().released);
                             if (mode==Mode.AUTO) telemetry.addData("Route",c.state+" / check position");
@@ -157,6 +171,12 @@ abstract class RobotMode extends LinearOpMode implements Session.Source, OutputG
     private void initScreen() {
         Inputs.Pad g=new Inputs.Pad();
         Pads.read(gamepad1,g);
+        if (duo!=null) {
+            long now=nowMs();
+            duo.choose(hub,g,gamepad2,now);
+            if (due(now)) { duo.initScreen(telemetry,hub); telemetry.update(); }
+            return;
+        }
         if (!g.left && !g.right && !g.x && !g.b) released=true;
         else if (released && g.valid()) {
             released=false;
@@ -230,6 +250,12 @@ abstract class RobotMode extends LinearOpMode implements Session.Source, OutputG
         if (mode!=Mode.AUTO) {
             Pads.read(gamepad1,i.driver); Pads.read(gamepad2,i.observer);
         }
+        if (duo!=null) {
+            if (!duo.setup.owners(i.driver.id,i.observer.id)) { i.assignedPadLost=true; return i; }
+            duo.read(i,now);
+            i.stop=isStopRequested();
+            return i;
+        }
         boolean pollen=mode==Mode.AUTO ? control.pollenMode() : i.driver.right;
         if (camera!=null && !control.driveOnly()) camera.snapshot(pollen);
         if (control.blocked().isEmpty()) hub.read(now,i,control.driveOnly());
@@ -247,6 +273,12 @@ abstract class RobotMode extends LinearOpMode implements Session.Source, OutputG
     private void show(long now,Inputs in, Command c) {
         telemetry.addData("Time left / cutoff (s)","%.1f / %.1f",
                 Math.max(0,hardEnd-now)*.001,Math.max(0,hardEnd-hub.p.stopMarginMs-now)*.001);
+        if (duo!=null) {
+            duo.show(telemetry,control,in,c,now);
+            telemetry.addData("Log",log==null || log.failed() ? "OFF" : run+" lost "+log.dropped);
+            telemetry.update();
+            return;
+        }
         if (mode==Mode.MANUAL) {
             telemetry.addData(driveLimits(hub.p),c.halt ? "STOP "+c.reason : c.reason);
             telemetry.addLine("A arm / B cancel | left stick | RB in / LB out");
@@ -307,6 +339,7 @@ abstract class RobotMode extends LinearOpMode implements Session.Source, OutputG
         telemetry.update();
     }
     @Override public void release() {
+        if (duo!=null) duo.close();
         if (camera!=null) {
             try { camera.close(); }
             finally { camera=null; }
