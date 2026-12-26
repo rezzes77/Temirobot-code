@@ -26,10 +26,9 @@ final class DuoPanel implements AutoCloseable {
     private final CrewNotice notice=new CrewNotice();
     private int initFrames,initRepeats,initRejects,initLost;
 
-    void choose(Hub hub,Inputs.Pad d,Gamepad gamepad2,long now) {
+    void choose(Hub hub,Inputs.Pad d,Inputs.Pad o,long now) {
         if (stopFailed()) return;
-        Pads.read(gamepad2,second);
-        CrewSetup.Action action=setup.apply(d,second,hub.p.deadband);
+        CrewSetup.Action action=setup.apply(d,o,hub.p.deadband);
         if (action==CrewSetup.Action.CLEAR) close();
         if (action==CrewSetup.Action.CONFIRM && setup.camera()!=null) {
             try {

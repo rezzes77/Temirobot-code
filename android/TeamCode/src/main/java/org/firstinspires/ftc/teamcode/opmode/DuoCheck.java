@@ -11,12 +11,13 @@ import org.firstinspires.ftc.teamcode.hardware.Pads;
 public final class DuoCheck extends ReadOnlyMode {
     private final DuoRehearsal sim=new DuoRehearsal();
     private final Inputs in=new Inputs();
+    private final Pads.Reader primary=new Pads.Reader(), secondary=new Pads.Reader();
     private long previous=-1;
 
     @Override int prepareScreen() { return sim.marginMs(); }
     private void readPads() {
-        Pads.read(gamepad1,in.driver);
-        Pads.read(gamepad2,in.observer);
+        primary.read(gamepad1,in.driver);
+        secondary.read(gamepad2,in.observer);
     }
     @Override void beforeStart() {
         long now=nowMs();

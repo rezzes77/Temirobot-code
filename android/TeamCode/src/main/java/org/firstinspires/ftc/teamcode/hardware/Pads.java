@@ -54,10 +54,20 @@ public final class Pads {
             && !g.left_bumper && !g.right_bumper && !g.dpad_down
             && Math.abs(g.left_stick_x)<=dead && Math.abs(g.left_stick_y)<=dead && Math.abs(g.right_stick_x)<=dead;
     }
+    /** One-shot compatibility helper. Repeated snapshots belong to a Reader. */
     public static void read(Gamepad source, Pad p) {
         Gamepad g=new Gamepad();
         g.copy(source);
         live(g,p);
+    }
+    /** One instance per OpMode and pad. Keep the SDK copy contract but reuse the expensive
+     * destination with its feedback queues. Never expose it to the controller or another thread. */
+    public static final class Reader {
+        private final Gamepad snapshot=new Gamepad();
+        public void read(Gamepad source,Pad p) {
+            snapshot.copy(source);
+            live(snapshot,p);
+        }
     }
     /** Read into preallocated scratch only for a veto. Never grant motion from this read. */
     public static void live(Gamepad g,Pad p) {

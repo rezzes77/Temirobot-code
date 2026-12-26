@@ -120,6 +120,8 @@ def sdk(out):
     run(*JAVAC,"-cp",cp,"-d",out,*main,*tests,ROOT/"tests/mechanisms/Fixture.java",*contracts)
     if contracts:
         run("java","-ea","-cp",str(out)+os.pathsep+cp,"tests.sdk.HubContract")
+        run("java","-ea","-Xms24m","-Xmx48m","-XX:+UseSerialGC","-XX:ActiveProcessorCount=2",
+            "-cp",str(out)+os.pathsep+cp,"tests.sdk.InputCost")
         run("java","-ea","-cp",str(out)+os.pathsep+cp,
             "com.qualcomm.hardware.limelightvision.SeasonPacketTest")
         run("java","-ea","-cp",str(out)+os.pathsep+cp,

@@ -16,6 +16,8 @@ import org.firstinspires.ftc.teamcode.scoring.Mechanisms;
 abstract class RobotMode extends LinearOpMode implements Session.Source, OutputGuard.Check {
     private final Mode mode;
     private final DuoPanel duo;
+    private final Pads.Reader primary=new Pads.Reader(), secondary=new Pads.Reader();
+    private final Inputs.Pad menuPad=new Inputs.Pad(), menuSecond=new Inputs.Pad();
     private Hub hub;
     private FtcCamera camera;
     private Controller control;
@@ -196,11 +198,12 @@ abstract class RobotMode extends LinearOpMode implements Session.Source, OutputG
         }
     }
     private void initScreen() {
-        Inputs.Pad g=new Inputs.Pad();
-        Pads.read(gamepad1,g);
+        Inputs.Pad g=menuPad;
+        primary.read(gamepad1,g);
         if (duo!=null) {
+            secondary.read(gamepad2,menuSecond);
             long now=nowMs();
-            duo.choose(hub,g,gamepad2,now);
+            duo.choose(hub,g,menuSecond,now);
             if (due(now)) { duo.initScreen(telemetry,hub); telemetry.update(); }
             return;
         }
@@ -275,7 +278,7 @@ abstract class RobotMode extends LinearOpMode implements Session.Source, OutputG
         Inputs i=new Inputs(); i.stop=isStopRequested(); i.link=link();
         if (i.stop || !i.link) return i;
         if (mode!=Mode.AUTO) {
-            Pads.read(gamepad1,i.driver); Pads.read(gamepad2,i.observer);
+            primary.read(gamepad1,i.driver); secondary.read(gamepad2,i.observer);
         }
         if (duo!=null) {
             if (!duo.setup.owners(i.driver.id,i.observer.id)) { i.assignedPadLost=true; return i; }
