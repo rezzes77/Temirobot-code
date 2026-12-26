@@ -1,6 +1,5 @@
 package tests;
 
-import java.io.StringWriter;
 import java.lang.management.GarbageCollectorMXBean;
 import java.lang.management.ManagementFactory;
 import java.time.Instant;
@@ -10,16 +9,10 @@ import java.util.concurrent.locks.LockSupport;
 import java.util.function.LongSupplier;
 
 import org.firstinspires.ftc.teamcode.config.Profile;
+import org.firstinspires.ftc.teamcode.config.CrewMap;
 import org.firstinspires.ftc.teamcode.core.Command;
-import org.firstinspires.ftc.teamcode.core.Controller;
-import org.firstinspires.ftc.teamcode.core.Inputs;
-import org.firstinspires.ftc.teamcode.core.OutputGuard;
-import org.firstinspires.ftc.teamcode.core.Recorder;
 import org.firstinspires.ftc.teamcode.core.Session;
 import org.firstinspires.ftc.teamcode.rules.MatchTimer;
-import org.firstinspires.ftc.teamcode.vision.CameraGeometry;
-import org.firstinspires.ftc.teamcode.vision.ColorDetections;
-import org.firstinspires.ftc.teamcode.vision.FrameGate;
 import tests.MatchTest.Fault;
 import static tests.Rig.ok;
 
@@ -33,7 +26,25 @@ public final class Durability {
     private static final long MS=1_000_000L;
     private static final Fault[] AUTO={Fault.NONE,Fault.NO_EXIT,Fault.BLANK,
         Fault.FROZEN_NEAR,Fault.LOST_POSE,Fault.STALLED};
-    private enum Event { TIMEOUT, DISCONNECT, GAP, TIMEOUT_2, STOP, LINK }
+    private enum Event {
+        TIMEOUT(119500,"DEADLINE_OR_GAP"),
+        DISCONNECT(118700,"DUO_PAD_LOST"),
+        GAP(118700,"DEADLINE_OR_GAP"),
+        TIMEOUT_2(119500,"DEADLINE_OR_GAP"),
+        STOP(118700,"STOP"),
+        LINK(118700,"LINK"),
+        OPEN_STOP(116400,"STOP"),
+        OPEN_PAD1(116400,"DUO_PAD_LOST"),
+        OPEN_LINK(116400,"LINK"),
+        OPEN_GAP(116400,"DEADLINE_OR_GAP"),
+        REASSIGN(112200,"DUO_PAD_LOST"),
+        PAD1(118700,"DUO_PAD_LOST");
+        final int at;
+        final String reason;
+        Event(int at,String reason) { this.at=at; this.reason=reason; }
+        boolean open() { return at==116400; }
+        boolean gap() { return this==GAP || this==OPEN_GAP; }
+    }
 
     /** Histogram in microseconds. The last bin represents all times >= 50 ms. */
     private static final class Measure {
@@ -101,27 +112,10 @@ public final class Durability {
         }
         void gap() { next+=STEP*7; forcedSlots+=7; }
     }
-    private final class Record {
-        private final String phase;
-        private final StringWriter sink=new StringWriter(16_384);
-        private final Recorder writer=new Recorder(paced?256:2048,()->sink);
-        Record(String phase) { this.phase=phase; }
-        void offer(Slots s,Inputs input,Command c,Controller control,OutputGuard guard) {
-            writer.record("SIM","DURATION",phase,s.now,s.now-s.previous,input,c,control.lastStatus(),guard.reason);
-            cycles++;
-        }
-        void finish(Slots s,Controller control,OutputGuard guard) throws InterruptedException {
-            ok(guard.latched() && guard.zeroFailures==0,"mock output was not stopped");
-            writer.finish("SIM","DURATION",phase,s.getAsLong(),control.lastStatus(),guard.reason,guard.zeroFailures);
-            ok(writer.await(2000) && !writer.failed() && writer.dropped==0,"writer stalled or lost rows");
-            String text=sink.toString().trim();
-            ok(text.startsWith(Recorder.HEADER) && text.indexOf(",CLOSED,")>=0,"missing terminal row");
-            String[] end=text.substring(text.lastIndexOf('\n')+1).split(",",-1);
-            ok(end.length==39 && "CLOSED".equals(end[4]) && guard.reason.equals(end[5])
-                && end[32].isEmpty() && "off".equals(end[35]),"csv closure");
-            for (int j=27;j<=38;j++) if (j!=32 && j!=35) ok(Double.parseDouble(end[j])==0,"nonzero end vector");
-            rows+=text.chars().filter(ch->ch=='\n').count();
-        }
+    private long samples,teleGaps,peakPeriod,tagFrames,stableTags,colorFrames,kept,recoveries,heldStops;
+    private void totals(DurationLog log) {
+        cycles+=log.n; rows+=log.rows; samples+=log.samples;
+        peakPeriod=Math.max(peakPeriod,log.max);
     }
 
     private String auto(int n) throws InterruptedException {
@@ -134,7 +128,7 @@ public final class Durability {
         Rig r=rig.r;
         r.traceIo=false;
         r.session=new Session(r,r.control,r.guard);
-        Record log=new Record("AUTO");
+        DurationLog log=new DurationLog("AUTO",p.maxTickMs,null,paced);
         Slots s=new Slots();
         r.liveClock=s;
         try {
@@ -142,7 +136,7 @@ public final class Durability {
                 int t=s.step();
                 long start=System.nanoTime();
                 Command c=rig.tick(t,t-s.previous);
-                log.offer(s,r.provided,c,r.control,r.guard);
+                log.offer(t,System.nanoTime()-start,r.session.latest,c,r.control,r.guard);
                 workAuto.add(System.nanoTime()-start);
                 ok(c.halt || (t<MatchTimer.AUTO_MS-p.stopMarginMs && c.expiresMs<=MatchTimer.AUTO_MS-p.stopMarginMs),
                     "late auto lease");
@@ -150,7 +144,8 @@ public final class Durability {
             }
         } finally {
             r.session.close();
-            log.finish(s,r.control,r.guard);
+            log.finish(s.getAsLong(),r.control,r.guard);
+            totals(log);
         }
         int finish=s.now;
         ok(r.off() && r.released && !rig.firstHalt.isEmpty(),"AUTO idle");
@@ -169,27 +164,6 @@ public final class Durability {
         s.until(MatchTimer.DRIVER_START);
         ok(r.off() && writes==r.writes && r.session.tick(s.now).halt,"activity during transition");
         return fault+"/"+rig.firstHalt+"/"+finish;
-    }
-
-    /** Synthetic input stream at 25 Hz. Every block has three recoveries. */
-    private static final class Camera {
-        final FrameGate filter=new FrameGate(1,125);
-        FrameGate.State last;
-        ColorDetections sample(int t) {
-            int u=t%10_000;
-            if (u>=1_600 && u<2_000) {
-                last=filter.reject(FrameGate.State.OFFLINE);
-                return null;
-            }
-            int seq=(u>=3_000 && u<3_400 ? t-u+3_000 : t)/40+1;
-            last=filter.check(t,1,seq*40,seq,u>=7_600 && u<8_000 ? 300 : 10,9,6,2);
-            if (last!=FrameGate.State.FRESH) return null;
-            double[] frame={7602,seq,2,1,.35+.10*Math.sin(t*.001),.66,.11,.93,
-                            320,240,1,0,1,2,0,0,3,.82,.32,.03,.81,0,0,0,0,0,0,0,0,0,0,-seq};
-            ColorDetections items=ColorDetections.decode(frame,filter.captureMs,CameraGeometry.LL3A_REFERENCE);
-            ok(items!=null && items.visible()==2 && t-items.at(0).captureMs==25,"packet");
-            return items;
-        }
     }
 
     /** Time windows are wide enough for ordinary host scheduling jitter. */
@@ -213,10 +187,16 @@ public final class Durability {
         else if (u>=7_700 && u<7_800) two="D";
         else if (u>=8_100 && u<8_260) one="R";
         else if (u>=8_260) one="RF";
-        if (t>=118_700) {
+        if (rig.keys==CrewMap.MIRROR) {
+            if (one.indexOf('R')>=0) one=one.replace('R','L').replace('T','P');
+            if (two.equals("R")) two="L";
+        }
+        if (t>=event.at) {
             if (event==Event.DISCONNECT) two="?";
-            if (event==Event.LINK) rig.link=false;
-            if (event==Event.STOP) rig.stop=true;
+            if (event==Event.PAD1 || event==Event.OPEN_PAD1) one="?";
+            if (event==Event.REASSIGN) two="!";
+            if (event==Event.LINK || event==Event.OPEN_LINK) rig.link=false;
+            if (event==Event.STOP || event==Event.OPEN_STOP) rig.stop=true;
         }
         rig.now=t;
         Command c=rig.run(one,two);
@@ -225,22 +205,21 @@ public final class Durability {
     }
     private String tele(int n) throws InterruptedException {
         Event event=Event.values()[n%Event.values().length];
-        Camera camera=new Camera();
-        DuoTest r=new DuoTest();
-        Record log=new Record("TELEOP");
+        boolean mirror=((n/2+n/12)&1)==1;
+        DurationStream camera=new DurationStream(((n+n/12)&1)==1);
+        DuoTest r=new DuoTest(mirror?CrewMap.MIRROR:CrewMap.STANDARD,null);
+        r.observations=camera;
+        DurationLog log=new DurationLog("TELEOP",r.p.maxTickMs,camera,paced);
         Slots s=new Slots();
         r.liveClock=s;
         boolean injected=false;
         try {
             while (true) {
-                if (event==Event.GAP && s.next>=118_700 && !injected) { s.gap(); injected=true; }
+                if (event.gap() && s.next>=event.at && !injected) { s.gap(); injected=true; }
                 int t=s.step();
                 long start=System.nanoTime();
-                r.detections=camera.sample(t);
                 Command c=drive(t,event,r);
-                r.in.cameraNote=camera.last.name();
-                if (r.detections!=null) r.in.cameraAgeMs=t-camera.filter.captureMs;
-                log.offer(s,r.in,c,r.control,r.guard);
+                log.offer(t,System.nanoTime()-start,r.loop.latest,c,r.control,r.guard);
                 workTele.add(System.nanoTime()-start);
                 if (c.halt) {
                     ok(c.quiet(),"halt active");
@@ -248,33 +227,39 @@ public final class Durability {
                 }
                 ok(t<MatchTimer.TELEOP_MS-r.p.stopMarginMs && c.expiresMs<=MatchTimer.TELEOP_MS-r.p.stopMarginMs,
                     "late TELEOP lease");
-                if (t%10_000>=1_600 && t%10_000<2_000) ok(r.detections==null,"USB stale");
             }
         } finally {
             r.close();
-            log.finish(s,r.control,r.guard);
+            log.finish(s.getAsLong(),r.control,r.guard);
+            totals(log);
+            teleGaps+=log.gaps;
         }
         int finish=s.now;
-        String expected=event==Event.LINK?"LINK":event==Event.STOP?"STOP":
-            event==Event.DISCONNECT?"DUO_PAD_LOST":"DEADLINE_OR_GAP";
-        boolean byTime=event==Event.TIMEOUT || event==Event.TIMEOUT_2;
-        if (finish<(byTime?119_500:118_700) || !expected.equals(r.guard.reason)) {
+        if (finish<event.at || !event.reason.equals(r.guard.reason)) {
             coldHalts++;
             ok(paced && Arrays.asList("DEADLINE_OR_GAP","STALE_OR_STOP","INIT_EXPIRED","STOP_AFTER_WRITE")
                     .contains(r.guard.reason),"unexpected halt "+r.guard.reason+" @" +finish);
         }
+        boolean duringOpening=r.homes==2*r.opens-1;
+        if (duringOpening) heldStops++;
         if (!paced) {
-            ok(r.opens==12 && r.homes==24,"explicit strokes "+r.homes+"/"+r.opens);
-            // A controller gap also makes the last camera observation too old.
-            ok(camera.filter.interruptions==(event==Event.GAP?37:36),"synthetic outages "+camera.filter.interruptions);
+            int expected=event==Event.REASSIGN?11:12;
+            ok(r.opens==expected && r.homes==2*expected-(event.open()?1:0),"explicit strokes "+r.homes+"/"+r.opens);
+            int lost=event==Event.REASSIGN?45:event.open()?46:event.at<119000?47:48;
+            ok(camera.filter.interruptions==lost && camera.recoveries==lost,"camera "+camera.filter.interruptions);
+            ok(log.gaps==(event.gap()?1:0),"injected period");
         }
+        tagFrames+=camera.newTags; stableTags+=camera.stable;
+        colorFrames+=camera.newColors; kept+=camera.kept; recoveries+=camera.recoveries;
         accepted+=camera.filter.accepted;
         breaks+=camera.filter.interruptions;
         simulatedOpens+=r.opens;
         int writes=r.writes;
         s.until(MatchTimer.TELEOP_MS);
         ok(writes==r.writes && r.released==1,"post-teleop writes");
-        return event+"/"+r.guard.reason+"/"+finish+"/"+r.opens+"/"+camera.filter.interruptions;
+        return event+"/"+r.guard.reason+"/"+finish+"/"+r.opens+"/"+camera.filter.interruptions+
+                "/"+(camera.tags?"TAG":"COLOR")+"/"+(mirror?"MIRROR":"STD")+"/"+log.rows+"/"+log.samples+
+                "/"+(duringOpening?"OPEN":"IDLE");
     }
 
     private static long cpu() {
@@ -303,6 +288,9 @@ public final class Durability {
                 workAuto.report(),workTele.report(),wake.report());
         System.out.printf(Locale.ROOT,"wall_s=%.3f cpu_s=%.3f cpuOneCore=%.3f%% peakSampleHeap=%d gc=%d gc_ms=%d%n",
                 wall*1e-9,cpuNs*1e-9,startCpu<0?-1:100.0*cpuNs/wall,maxHeapUsed,gc,gcMs);
+        System.out.printf(Locale.ROOT,"DurationLog PASS columns=54 samples=%d gaps=%d peakPeriodMs=%d colors=%d tags=%d"
+                +" stableTags=%d duplicatesShown=%d recoveries=%d stoppedOpen=%d%n",
+                samples,teleGaps,peakPeriod,colorFrames,tagFrames,stableTags,kept,recoveries,heldStops);
         System.out.printf(Locale.ROOT,"Durability PASS matches=%d cycles=%d drive=%d checks=%d rows=%d fresh=%d outages=%d"
                 +" autoEntry=%d autoExit=%d manualOpen=%d skipped=%d forced=%d offSchedule=%d%n",
                 count,cycles,driving,Rig.checks,rows,accepted,breaks,enters,exits,simulatedOpens,lateSlots,forcedSlots,coldHalts);

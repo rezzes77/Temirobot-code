@@ -52,7 +52,8 @@ def jvm(out):
                   "tests.RulesTest","tests.SeasonOracle"])
     for name in tests:
         run("java","-ea","-cp",out,name)
-    run("java","-ea","-Xmx64m","-cp",out,"tests.Durability","--fast","6")
+    run("java","-ea","-Xms16m","-Xmx64m","-XX:ActiveProcessorCount=2","-XX:+UseSerialGC",
+        "-cp",out,"tests.Durability","--fast","24")
     run("java","-ea","-cp",out,"tests.SeasonOracle","data/nonadvancement/scores.csv.gz")
     simulate(out)
 
@@ -310,7 +311,7 @@ def main():
                             "LimelightBallsTest PASS","LLPacketTest PASS","SeasonPacketTest PASS",
                             "Season stream","SeasonVision PASS","TagBench PASS","Tag pixels","SeasonVisionTest PASS","FieldEval PASS",
                             "DuoTest PASS","CrewLabTest PASS","RecorderTest","InventoryProofTest","NavigationTest","NavigationBench",
-                            "Durability PASS","DiagnosticsTest PASS","us=n/","wall_s=","WheelAgreementTest","StrategyTest","FieldTest","MatchSuite",
+                            "DurationLog PASS","Durability PASS","DiagnosticsTest PASS","us=n/","wall_s=","WheelAgreementTest","StrategyTest","FieldTest","MatchSuite",
                             "Lifecycle PASS","Lifecycle CSV PASS","Model comparison PASS","Duo lessons PASS",
                             "Duo offline lessons PASS","Board input contracts PASS","Simulator JAR PASS","Paired smoke PASS",
                             "PASS BIOBUZZ","RulesTest","SeasonOracle PASS","Black9 PASS","Ran ","SOURCE ZIP")):
