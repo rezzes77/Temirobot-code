@@ -47,7 +47,7 @@ public final class CellSelector {
         }
         boolean slow = Math.abs(yawRate) <= config.maxYawRateDegSec;
         if (state == FrameClock.State.REPEATED) {
-            if (!slow) return reject(time, seq, epoch, "YAW_RATE");
+            if (!slow && !"YAW_RATE".equals(sample.status)) return reject(time, seq, epoch, "YAW_RATE");
             return sample;
         }
         TagPose best = null;

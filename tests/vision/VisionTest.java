@@ -76,6 +76,8 @@ public final class VisionTest {
         check(view(cells,3,b,blue).cellStable, "blue");
         check(!view(cells,4).cellStable, "empty");
         check(!cells.observe(250,1,5,250,Double.NaN,Collections.singletonList(blue)).cellStable, "no IMU");
+        VisionSample hint=cells.observe(261,1,5,250,Double.NaN,Collections.singletonList(blue));
+        check(!hint.cellStable && Double.isFinite(hint.bearingDeg) && hint.timeMs==250,"preserve hint only");
         cells = new CellSelector(c,"UNKNOWN");
         for(int i=1;i<=4;i++) check(!view(cells,i,b).cellStable,"no alliance");
         cells = new CellSelector(new CameraConfig(),"RED");

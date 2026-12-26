@@ -62,6 +62,11 @@ public final class FtcCamera implements AutoCloseable {
         }
     }
 
+    public String state() {
+        if (closed || fault) return "CAMERA_OFF";
+        try { return portal.getCameraState().name(); }
+        catch (RuntimeException ex) { return "UNAVAILABLE"; }
+    }
     public double fps() {
         if (closed || fault) return 0;
         try { return portal.getFps(); }
@@ -75,6 +80,12 @@ public final class FtcCamera implements AutoCloseable {
         streaming = false;
         selector.invalidate();
         chase.invalidate();
+    }
+
+    private Frame<?> snapshot;
+    /** Freeze one image before waiting for IMU or other Hub data. Only the OpMode thread calls this. */
+    public void snapshot(boolean wantPollen) {
+        snapshot = wantPollen ? pollen.latest : cells.latest;
     }
 
     /** Nonblocking read on the OpMode thread. nowMs must come from System.nanoTime()/1_000_000. */
@@ -103,7 +114,8 @@ public final class FtcCamera implements AutoCloseable {
                 return VisionSample.blocked("SWITCH");
             }
             if (lab && wantPollen) return VisionSample.blocked("LAB_ONLY");
-            Frame<?> frame = wantPollen ? pollen.latest : cells.latest;
+            Frame<?> frame = snapshot;
+            snapshot = null;
             if (frame == null || frame.time <= switchedAt) {
                 selector.invalidate();
                 chase.invalidate();
@@ -124,7 +136,7 @@ public final class FtcCamera implements AutoCloseable {
         }
     }
 
-    // A single volatile read in poll preserves the pairing of capture time and observations.
+    // A single volatile read in snapshot preserves the pairing of capture time and observations.
     @SuppressWarnings("unchecked")
     private VisionSample usePollen(long now, Frame<?> f) {
         return chase.observe(now, epoch, f.seq, f.time, (List<BallObservation>) f.observations);

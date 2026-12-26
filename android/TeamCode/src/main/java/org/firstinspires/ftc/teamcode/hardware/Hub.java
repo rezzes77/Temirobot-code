@@ -1,0 +1,178 @@
+package org.firstinspires.ftc.teamcode.hardware;
+
+import com.qualcomm.hardware.rev.RevHubOrientationOnRobot;
+import com.qualcomm.robotcore.hardware.*;
+import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
+import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
+import org.firstinspires.ftc.robotcore.external.navigation.CurrentUnit;
+import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
+import org.firstinspires.ftc.teamcode.config.Ports;
+import org.firstinspires.ftc.teamcode.config.Profile;
+import org.firstinspires.ftc.teamcode.config.Profile.Role;
+import org.firstinspires.ftc.teamcode.core.Controller.Mode;
+import org.firstinspires.ftc.teamcode.core.Inputs;
+import org.firstinspires.ftc.teamcode.core.OutputGuard;
+import org.firstinspires.ftc.teamcode.drive.Odometry;
+import org.firstinspires.ftc.teamcode.scoring.Mechanisms;
+
+/** Only owner of HardwareMap. No writes in construction, inspection, or read(). */
+public final class Hub implements OutputGuard.Sink {
+    private final HardwareMap map;
+    public final Profile p;
+    public final Ports ports;
+    private Odometry position;
+    private IMU imu;
+    private final int[] ticks=new int[4];
+    private final Mode mode;
+    private double voltage=Double.NaN;
+    private long voltageAt=-1;
+
+    public Hub(HardwareMap map, Mode mode) {
+        this(map,mode,Profile.robot());
+    }
+    /** The only alternate factory always starts with every channel unverified. */
+    public static Hub unverified(HardwareMap map, Mode mode) {
+        return new Hub(map,mode,Profile.unverified());
+    }
+    private Hub(HardwareMap map, Mode mode, Profile profile) {
+        this.map=map; this.mode=mode; p=profile;
+        ports=new Ports(p,this::lookup);
+        position=new Odometry(p);
+    }
+    private Ports.Device lookup(Role role,String name) {
+        HardwareDevice device;
+        Object controller=null;
+        int port=-1;
+        if (role.motor()) {
+            DcMotor m=map.tryGet(DcMotor.class,name);
+            if (m==null) return null;
+            if ((role.roller() || role==Role.INTAKE) && !(m instanceof DcMotorEx)
+                    && mode!=Mode.INSPECT && mode!=Mode.PORT && mode!=Mode.DRY) return null;
+            controller=m.getController(); port=m.getPortNumber(); device=m;
+        } else if (role==Role.GATE) {
+            Servo s=map.tryGet(Servo.class,name);
+            if (s==null) return null;
+            controller=s.getController(); port=s.getPortNumber(); device=s;
+        } else if (role==Role.CAMERA) {
+            device=map.tryGet(WebcamName.class,name);
+        } else if (role==Role.IMU) {
+            device=map.tryGet(IMU.class,name);
+        } else if (role==Role.CLEAR) {
+            device=map.tryGet(DistanceSensor.class,name);
+        } else {
+            device=map.tryGet(DigitalChannel.class,name);
+        }
+        if (device==null) return null;
+        String address=device.getConnectionInfo();
+        if (address==null || address.trim().isEmpty()) return null;
+        return new Ports.Device(device,controller,port,address);
+    }
+    private Object device(Role r) { return ports.found.get(r).handle; }
+    public WebcamName webcam() { return ports.ok(Role.CAMERA) ? (WebcamName)device(Role.CAMERA) : null; }
+    public String describe(Role r) {
+        Ports.Device d=ports.found.get(r);
+        Profile.Pin pin=p.pins.get(r);
+        String value="";
+        if (mode==Mode.INSPECT && d!=null) {
+            if (r.motor()) value=" ticks="+((DcMotor)d.handle).getCurrentPosition();
+            else if (r.type().equals("DIGITAL")) {
+                DigitalChannel ch=(DigitalChannel)d.handle;
+                value=" "+ch.getMode()+" raw="+ch.getState();
+            } else if (r==Role.GATE) value=" last="+((Servo)d.handle).getPosition();
+            else if (r==Role.CLEAR) value=" cm="+((DistanceSensor)d.handle).getDistance(DistanceUnit.CM);
+        }
+        return pin.name+(pin.alias.isEmpty()?"":" | "+pin.alias)+" "+(d==null?"":d.address+" ")+ports.block(r)+value;
+    }
+    public String portReading() {
+        Role r=p.benchRole;
+        if (r==null || !ports.ok(r)) return "LOCK";
+        if (r.motor()) return "ticks "+((DcMotor)device(r)).getCurrentPosition();
+        if (r==Role.GATE) return "last cmd "+((Servo)device(r)).getPosition();
+        return "LOCK";
+    }
+    /** Optional sensor initialization only after an explicitly enabled profile. */
+    public void initializeImu() {
+        if (mode==Mode.INSPECT || mode==Mode.PORT || !p.imuVerified || !ports.ok(Role.IMU)) return;
+        try {
+            IMU sensor=(IMU)device(Role.IMU);
+            RevHubOrientationOnRobot pose=new RevHubOrientationOnRobot(
+                    RevHubOrientationOnRobot.LogoFacingDirection.valueOf(p.logo),
+                    RevHubOrientationOnRobot.UsbFacingDirection.valueOf(p.usb));
+            if (sensor.initialize(new IMU.Parameters(pose))) imu=sensor;
+        } catch (RuntimeException badOrientation) { imu=null; }
+    }
+    public String navigationStatus() {
+        return (imu!=null ? "IMU" : "NO IMU")+" / "+(ports.ok(Role.CLEAR) ? "PORT OK" : ports.block(Role.CLEAR));
+    }
+    private Boolean digital(Role r) {
+        if (!ports.ok(r)) return null;
+        DigitalChannel channel=(DigitalChannel)device(r);
+        if (channel.getMode()!=DigitalChannel.Mode.INPUT) return null;
+        return channel.getState()==(p.pins.get(r).sign==1);
+    }
+    public void read(long now, Inputs in) { read(now,in,false); }
+    public void read(long now, Inputs in, boolean driveOnly) {
+        if (mode==Mode.INSPECT || mode==Mode.PORT) return;
+        Mechanisms.Input m=in.sensors;
+        m.sampleMs=now;
+        double heading=Double.NaN;
+        if (imu!=null) {
+            try {
+                heading=imu.getRobotYawPitchRollAngles().getYaw(AngleUnit.DEGREES);
+                in.yawRate=imu.getRobotAngularVelocity(AngleUnit.DEGREES).zRotationRate;
+                if (!Double.isFinite(in.yawRate)) heading=Double.NaN;
+            } catch (RuntimeException unavailable) { imu=null; heading=Double.NaN; }
+        }
+        if (ports.driveBlock().isEmpty() && p.wheelEncoders) {
+            for (Role r : Role.values()) if (ports.uses(r))
+                ticks[r.ordinal()]=((DcMotor)device(r)).getCurrentPosition();
+            position.sample(in,now,ticks,heading);
+        } else if (p.fieldRelative || mode==Mode.DRY) {
+            // Preserve the same initial heading convention without authorizing position-dependent actions.
+            position.sample(in,now,ticks,heading);
+            in.stationary=in.positionValid=false;
+        }
+        if ((mode==Mode.AUTO || mode==Mode.DRY) && ports.ok(Role.CLEAR))
+            in.obstacleCm=((DistanceSensor)device(Role.CLEAR)).getDistance(DistanceUnit.CM);
+        if (driveOnly) return;
+        if (p.mechanisms.entrySensor) m.entry=digital(Role.ENTRY);
+        if (p.mechanisms.ballSensor) m.atGate=digital(Role.BALL);
+        if (p.mechanisms.exitSensor) m.exit=digital(Role.EXIT);
+        if (p.mechanisms.homeSensor) m.home=digital(Role.HOME);
+        if (ports.intake() && device(Role.INTAKE) instanceof DcMotorEx)
+            m.intakeAmps=((DcMotorEx)device(Role.INTAKE)).getCurrent(CurrentUnit.AMPS);
+        if (ports.rollers() && device(Role.LEFT) instanceof DcMotorEx && device(Role.RIGHT) instanceof DcMotorEx) {
+            DcMotorEx l=(DcMotorEx)device(Role.LEFT), r=(DcMotorEx)device(Role.RIGHT);
+            m.leftTps=l.getVelocity(); m.rightTps=r.getVelocity();
+            m.leftTicks=l.getCurrentPosition(); m.rightTicks=r.getCurrentPosition();
+        }
+        if (voltageAt<0 || now-voltageAt>=500) {
+            voltageAt=now;
+            voltage=Double.NaN;
+            for (VoltageSensor battery : map.voltageSensor) {
+                double v=battery.getVoltage();
+                if (v>0 && Double.isFinite(v) && (!Double.isFinite(voltage) || v<voltage)) voltage=v;
+            }
+        }
+        in.voltage=voltage;
+    }
+    @Override public void prepare(Role r, boolean velocity) {
+        if (r==Role.FL) position=new Odometry(p); // the initial zero-power tick can change SDK direction
+        DcMotor motor=(DcMotor)device(r);
+        motor.setPower(0);
+        motor.setDirection(p.pins.get(r).sign==1 ? DcMotorSimple.Direction.FORWARD : DcMotorSimple.Direction.REVERSE);
+        motor.setMode(velocity ? DcMotor.RunMode.RUN_USING_ENCODER : DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+        motor.setZeroPowerBehavior(r.wheel() ? DcMotor.ZeroPowerBehavior.BRAKE : DcMotor.ZeroPowerBehavior.FLOAT);
+    }
+    @Override public void motor(Role r,double request,boolean velocity) {
+        DcMotor m=(DcMotor)device(r);
+        if (velocity) ((DcMotorEx)m).setVelocity(request);
+        else m.setPower(request);
+    }
+    @Override public void position(double command) {
+        Servo gate=(Servo)device(Role.GATE);
+        if (mode==Mode.PORT && !p.benchOrigin(gate.getPosition()))
+            throw new IllegalStateException("BENCH_ORIGIN");
+        gate.setPosition(command);
+    }
+}

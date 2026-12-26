@@ -1,0 +1,77 @@
+package org.firstinspires.ftc.teamcode.config;
+
+import java.util.EnumMap;
+import org.firstinspires.ftc.teamcode.config.Profile.Role;
+import org.firstinspires.ftc.teamcode.config.Profile.Pin;
+import org.firstinspires.ftc.teamcode.config.Profile.Layout;
+
+/** Detect aliases, crossed roles, duplicate physical addresses, and unconfirmed mappings. */
+public final class Ports {
+    public static final class Device {
+        public final Object handle, controller;
+        public final int port;
+        public final String address;
+        public Device(Object handle, Object controller, int port, String address) {
+            this.handle = handle; this.controller = controller; this.port = port; this.address = address;
+        }
+        boolean same(Device d, boolean sameType) {
+            return handle == d.handle || (sameType && ((controller != null && controller == d.controller
+                && port >= 0 && port == d.port) || (!address.isEmpty() && address.equals(d.address))));
+        }
+    }
+    public interface Lookup { Device find(Role role, String name); }
+    public final EnumMap<Role, Device> found = new EnumMap<>(Role.class);
+    private final EnumMap<Role, String> blocks = new EnumMap<>(Role.class);
+    public String conflict = "";
+    public final Profile p;
+
+    public Ports(Profile p, Lookup lookup) {
+        this.p = p;
+        for (Role role : Role.values()) {
+            Pin pin = p.pins.get(role);
+            Device first = pin.name.isEmpty() ? null : lookup.find(role, pin.name);
+            Device other = pin.alias.isEmpty() ? null : lookup.find(role, pin.alias);
+            if (first != null && other != null && !first.same(other, true)) conflict = "ALIAS " + role;
+            Device d = first == null ? other : first;
+            for (Role r : found.keySet()) {
+                if (d != null && d.same(found.get(r), role.type().equals(r.type()))) conflict = "DUP " + r + "/" + role;
+            }
+            if (d == null) { blocks.put(role, "MISSING " + role); continue; }
+            found.put(role, d);
+            if (pin.connection.isEmpty()) blocks.put(role, "UNVERIFIED " + role);
+            else if (!pin.connection.equals(d.address)) conflict = "PORT " + role;
+            else if ((role.motor() || role.type().equals("DIGITAL")) && pin.sign != 1 && pin.sign != -1)
+                blocks.put(role, "SIGN " + role);
+        }
+    }
+    public String block(Role r) {
+        if (!conflict.isEmpty()) return conflict;
+        if (blocks.containsKey(r)) return blocks.get(r);
+        Pin pin=p.pins.get(r);
+        if (!found.get(r).address.equals(pin.connection)) return "PORT " + r;
+        if ((r.motor() || r.type().equals("DIGITAL")) && pin.sign!=1 && pin.sign!=-1) return "SIGN " + r;
+        return "";
+    }
+    public boolean ok(Role r) { return block(r).isEmpty(); }
+    public boolean uses(Role r) {
+        return r.wheel() && (p.layout != Layout.DIFFERENTIAL_2 || r == Role.FL || r == Role.FR);
+    }
+    public String driveBlock() {
+        if (!conflict.isEmpty()) return conflict;
+        if (!p.driveOk()) return "DRIVE_PROFILE";
+        for (Role r : Role.values()) if (uses(r) && !ok(r)) return block(r);
+        return "";
+    }
+    public boolean intake() {
+        return ok(Role.INTAKE) && p.mechanisms.intakeBlock().isEmpty()
+                && (!p.mechanisms.entrySensor || ok(Role.ENTRY));
+    }
+    public boolean rollers() {
+        return ok(Role.LEFT) && ok(Role.RIGHT) && p.mechanisms.rollerBlock().isEmpty();
+    }
+    public boolean feed() {
+        return rollers() && (!p.mechanisms.entrySensor || ok(Role.ENTRY)) && ok(Role.GATE) && ok(Role.EXIT) && p.mechanisms.feedBlock().isEmpty()
+            && (!p.mechanisms.homeSensor || ok(Role.HOME)) && (!p.mechanisms.ballSensor || ok(Role.BALL))
+            && (p.mechanisms.feeder != org.firstinspires.ftc.teamcode.scoring.Mechanisms.Feeder.GATE_AND_INTAKE || intake());
+    }
+}

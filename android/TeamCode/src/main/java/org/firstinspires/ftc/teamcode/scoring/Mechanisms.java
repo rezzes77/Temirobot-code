@@ -127,6 +127,8 @@ public final class Mechanisms {
 
     public static final class Output {
         public double intake, leftTps, rightTps;
+        // A one-use operator observation must still be valid at the first physical write.
+        public long confirmUntil = Long.MAX_VALUE;
         public Double gate; // null = NO write. Never substitute zero.
         public int low, high, collected, released;
         public boolean ready, feeding, fault, canCollect, ball, reserved, busy;
@@ -205,7 +207,9 @@ public final class Mechanisms {
                 inventory.unknown("BALL_LOST");
             }
         }
-        if (i.cancel || (i.collect && i.reverse) || ((i.collect || i.reverse) && (i.spin || i.fire))
+        if (i.cancel || (i.confirmEmpty && (i.spin || i.fire)) || (confirm && i.fire)
+                || ((clear || confirm) && (i.collect || i.reverse || picking || reverseSince>=0))
+                || (i.collect && i.reverse) || ((i.collect || i.reverse) && (i.spin || i.fire))
                 || (spinning && (i.collect || i.reverse))
                 || (picking && (i.reverse || i.spin)) || (reverseSince >= 0 && (i.collect || i.spin))) {
             if (stroke != Stroke.NONE) return fail("INTERRUPTED");
@@ -431,6 +435,7 @@ public final class Mechanisms {
         if (!fire) return finish("READY", "");
         if (!newSample || !wasReady) return finish("READY", "PRESS_AGAIN");
 
+        if (c.manualBall) out.confirmUntil = manualSince + c.manualMs;
         inventory.beginRelease();
         out.ball = out.ready = false;
         manualSince = -1;
