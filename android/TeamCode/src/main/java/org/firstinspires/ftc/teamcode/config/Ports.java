@@ -23,6 +23,7 @@ public final class Ports {
     public interface Lookup { Device find(Role role, String name); }
     public final EnumMap<Role, Device> found = new EnumMap<>(Role.class);
     private final EnumMap<Role, String> blocks = new EnumMap<>(Role.class);
+    private final EnumMap<Role, String> lookupErrors = new EnumMap<>(Role.class);
     public String conflict = "";
     public final Profile p;
 
@@ -36,8 +37,18 @@ public final class Ports {
                 continue;
             }
             Pin pin = p.pins.get(role);
-            Device first = pin.name.isEmpty() ? null : lookup.find(role, pin.name);
-            Device other = pin.alias.isEmpty() ? null : lookup.find(role, pin.alias);
+            Device first,other;
+            try {
+                first=pin.name.isEmpty()?null:lookup.find(role,pin.name);
+                other=pin.alias.isEmpty()?null:lookup.find(role,pin.alias);
+            } catch (RuntimeException failure) {
+                // Unknown identity is different from an absent optional device. In particular
+                // never fall back to another actuator alias after a failed bus read.
+                String why="MAP_ERROR "+role+" "+failure.getClass().getSimpleName();
+                lookupErrors.put(role,why);
+                blocks.put(role,why);
+                continue;
+            }
             if (first != null && other != null && !first.same(other, true)) conflict = "ALIAS " + role;
             Device d = first == null ? other : first;
             for (Role r : found.keySet()) {
@@ -53,8 +64,11 @@ public final class Ports {
             else if ((role.motor() || role.type().equals("DIGITAL")) && pin.sign != 1 && pin.sign != -1)
                 blocks.put(role, "SIGN " + role);
         }
+        if (!lookupErrors.isEmpty()) conflict=lookupErrors.values().iterator().next();
     }
+    public String lookupError(Role role) { return lookupErrors.get(role); }
     public String block(Role r) {
+        if (lookupErrors.containsKey(r)) return lookupErrors.get(r);
         if (!conflict.isEmpty()) return conflict;
         if (blocks.containsKey(r)) return blocks.get(r);
         Pin pin=p.pins.get(r);

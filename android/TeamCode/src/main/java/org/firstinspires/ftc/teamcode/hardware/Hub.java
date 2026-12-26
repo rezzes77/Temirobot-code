@@ -94,6 +94,7 @@ public final class Hub implements OutputGuard.Sink, GameMechanismInterface.Prese
         Profile.Pin pin=p.pins.get(r);
         String name=pin.name.isEmpty() ? "(name unset)" : pin.name;
         if (!pin.alias.isEmpty()) name+=" / "+pin.alias;
+        if (ports.lookupError(r)!=null) return name+" "+ports.lookupError(r);
         if (!ports.found.containsKey(r)) return name+" MISSING "+r;
         String label=name+" "+(ports.ok(r) ? "mapped" : ports.block(r));
         Object sensor=device(r);
@@ -122,12 +123,16 @@ public final class Hub implements OutputGuard.Sink, GameMechanismInterface.Prese
         Profile.Pin pin=p.pins.get(r);
         String value="";
         if (mode==Mode.INSPECT && d!=null) {
-            if (r.motor()) value=" ticks="+((DcMotor)d.handle).getCurrentPosition();
-            else if (r.type().equals("DIGITAL")) {
-                DigitalChannel ch=(DigitalChannel)d.handle;
-                value=" "+ch.getMode()+" raw="+ch.getState();
-            } else if (r==Role.GATE) value=" last="+((Servo)d.handle).getPosition();
-            else if (r==Role.CLEAR) value=" cm="+((DistanceSensor)d.handle).getDistance(DistanceUnit.CM);
+            try {
+                if (r.motor()) value=" ticks="+((DcMotor)d.handle).getCurrentPosition();
+                else if (r.type().equals("DIGITAL")) {
+                    DigitalChannel ch=(DigitalChannel)d.handle;
+                    value=ch.getMode()==DigitalChannel.Mode.INPUT?" INPUT raw="+ch.getState():" NOT INPUT";
+                } else if (r==Role.GATE) value=" last="+((Servo)d.handle).getPosition();
+                else if (r==Role.CLEAR) value=" cm="+((DistanceSensor)d.handle).getDistance(DistanceUnit.CM);
+            } catch (RuntimeException unavailable) {
+                value=" READ ERROR "+unavailable.getClass().getSimpleName();
+            }
         }
         return pin.name+(pin.alias.isEmpty()?"":" | "+pin.alias)+" "+(d==null?"":d.address+" ")+ports.block(r)+value;
     }
@@ -203,7 +208,12 @@ public final class Hub implements OutputGuard.Sink, GameMechanismInterface.Prese
         }
         in.voltage=voltage;
     }
+    private void requireWritable() {
+        // Independent of the normal passive guard. Even zero is a write to a motor.
+        if (mode==Mode.INSPECT || mode==Mode.DRY) throw new IllegalStateException("READ_ONLY");
+    }
     @Override public void prepare(Role r, boolean velocity) {
+        requireWritable();
         if (r==Role.FL) position=new Odometry(p); // the initial zero-power tick can change SDK direction
         DcMotor motor=(DcMotor)device(r);
         motor.setPower(0);
@@ -213,11 +223,13 @@ public final class Hub implements OutputGuard.Sink, GameMechanismInterface.Prese
         motor.setZeroPowerBehavior(brake ? DcMotor.ZeroPowerBehavior.BRAKE : DcMotor.ZeroPowerBehavior.FLOAT);
     }
     @Override public void motor(Role r,double request,boolean velocity) {
+        requireWritable();
         DcMotor m=(DcMotor)device(r);
         if (velocity) ((DcMotorEx)m).setVelocity(request);
         else m.setPower(request);
     }
     @Override public void position(double command) {
+        requireWritable();
         Servo gate=(Servo)device(Role.GATE);
         if (mode==Mode.PORT && !p.benchOrigin(gate.getPosition()))
             throw new IllegalStateException("BENCH_ORIGIN");

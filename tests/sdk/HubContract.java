@@ -119,6 +119,7 @@ public final class HubContract {
         final ServoController servoBus = proxy(ServoController.class, UNUSED);
         final boolean manual;
         boolean online = true, deadman = true;
+        String lookupFault = "";
         long now;
         int voltageReads;
 
@@ -160,6 +161,7 @@ public final class HubContract {
         }
 
         @Override public <T> T tryGet(Class<? extends T> type, String name) {
+            if (lookupFault.equals(name)) throw new IllegalStateException("simulated bus error");
             HardwareDevice d = devices.get(name);
             return type.isInstance(d) ? type.cast(d) : null;
         }
@@ -343,6 +345,41 @@ public final class HubContract {
         b.devices.put("AmirRight", b.devices.get("frontRight"));
         check(new Hub(b, Mode.NAMED).ports.driveBlock().isEmpty(), "two names for one FR");
         check(b.writes() == 0, "named discovery changed hardware");
+        groups++;
+    }
+
+    private static void inspectionFaults() {
+        Bench b=new Bench();
+        b.lookupFault="AmirRight"; // frontRight exists. Errors must never be treated as absent aliases.
+        for (Mode mode:new Mode[]{Mode.NAMED,Mode.MANUAL,Mode.DUO}) mappingBlocked(b,mode,"MAP_ERROR FR");
+        Hub h=Hub.unverified(b,Mode.INSPECT);
+        check(h.inspectionReading(Role.FR).contains("MAP_ERROR FR"),"alias fault shown as missing");
+        check(h.describe(Role.FL).contains("ticks=100"),"unrelated inspection hidden");
+        b.lookupFault="frontRight";
+        b.devices.put("AmirRight",b.devices.get("frontRight"));
+        mappingBlocked(b,Mode.NAMED,"MAP_ERROR FR");
+        b.lookupFault="spinner"; // a failed collision check must also block output
+        mappingBlocked(b,Mode.DUO,"MAP_ERROR SPINNER");
+        b.lookupFault="";
+        b.devices.put("frontLeft",proxy(DcMotorEx.class,(device,method,args)-> {
+            if (method.getName().equals("getCurrentPosition")) throw new IllegalStateException("simulated read");
+            return b.wire(Role.FL).invoke(device,method,args);
+        }));
+        h=Hub.unverified(b,Mode.INSPECT);
+        check(h.describe(Role.FL).contains("READ ERROR"),"failing encoder not isolated");
+        check(h.inspectionReading(Role.FL).contains("READ ERROR"),"missing encoder fault");
+        check(h.describe(Role.BL).contains("ticks=102"),"lost healthy wheel");
+        for (Mode mode:new Mode[]{Mode.INSPECT,Mode.DRY}) {
+            Hub readOnly=Hub.unverified(b,mode);
+            for (Runnable invalid:new Runnable[]{()->readOnly.prepare(Role.FL,false),
+                    ()->readOnly.motor(Role.FL,.4,false),()->readOnly.motor(Role.FL,0,false),
+                    ()->readOnly.position(.6)}) {
+                boolean rejected=false;
+                try { invalid.run(); } catch (IllegalStateException expected) { rejected=true; }
+                check(rejected && b.writes()==0,"diagnostic sink was writable");
+            }
+        }
+        check(b.writes()==0,"failure handling changed an output");
         groups++;
     }
 
@@ -870,6 +907,7 @@ public final class HubContract {
     public static void main(String[] args) {
         passive();
         diagnostics();
+        inspectionFaults();
         discovery();
         namedDiscovery();
         namedDrive();
