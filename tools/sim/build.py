@@ -19,6 +19,7 @@ WORK = ROOT / ".verify"
 JAVA = ROOT / "android/TeamCode/src/main/java"
 SAMPLE = BOARD / "examples.js"
 DEMOS = BOARD / "demo.js"
+PRINT = {"charuco-a4.pdf":"CHARUCO_A4.pdf","t5-field.pdf":"T5_FIELD_RU.pdf"}
 CREW = BOARD / "crew-demo.js"
 JAR = WORK / "Temirobot-Simulator.jar"
 EXEC = ["java", "-ea", "-XX:ActiveProcessorCount=2", "-XX:+UseSerialGC", "-Xms24m", "-Xmx88m"]
@@ -47,12 +48,15 @@ def build_jar(classes, destination):
     files = sorted(p for p in BOARD.iterdir() if p.is_file() and ASSET.fullmatch(p.name))
     names = [p.name for p in files]
     markup = (BOARD / "index.html").read_text(encoding="utf-8")
+    ids = re.findall(r'\sid="([^"]+)"', markup)
+    require(len(ids)==len(set(ids)), "duplicate HTML id")
     assets = {path for path in re.findall(r'(?:src|href)="([^"]+)"', markup) if not path.startswith("#")}
     require(assets == set(names) - {"index.html"}, "sim asset mismatch "+str(assets ^ (set(names)-{"index.html"})))
     require({"examples.js", "season.js", "navigation.js", "study.js", "validity.js", "demo.js", "crew.js",
              "crew.css", "crew-demo.js", "boot.js", "practice.js", "practice.css", "score.css", "score.js", "scoring.js",
              "observations.js","trace.js","optics.js","optics.css","survey.js","stand.js",
              "profile.js","config.js","wiring.js","wiring.css",
+             "lens.js","lens-panel.js","lens.css",
              "mount.js","fixture.js","mount.css","wheels.js","counter.js","counter.css"} <= assets, "missing assets")
     demonstrations(check=True)
     crew_examples(classes, check=True)
@@ -69,7 +73,13 @@ def build_jar(classes, destination):
                 require(not any(seg in name for seg in ("/hardware/", "/opmode/", "/camera/")), name)
                 require(b"com/qualcomm/" not in p.read_bytes(), name)
                 write_file(z, name, p.read_bytes())
-            write_file(z, "board/files.txt", ("\n".join(names)+"\n").encode("ascii"))
+            for asset, document in PRINT.items():
+                doc=ROOT/"docs"/document
+                require(doc.is_file() and not doc.is_symlink() and doc.stat().st_size<500_000, document)
+                pdf=doc.read_bytes()
+                require(pdf.startswith(b"%PDF-"), document)
+                write_file(z, "board/"+asset, pdf)
+            write_file(z, "board/files.txt", ("\n".join(names+list(PRINT))+"\n").encode("ascii"))
             for path in files:
                 require(not path.is_symlink() and path.stat().st_size < 5_000_000, path)
                 write_file(z, "board/"+path.name, path.read_bytes())
@@ -111,7 +121,10 @@ def demonstrations(check):
             data = (ROOT / f"data/demo/wheels-{key}{suffix}.csv").read_text(encoding="ascii")
             require(all(",SYNTHETIC," in line for line in data.splitlines()[1:]), "no physical wheel data")
             rows["wheels_"+key+suffix] = data
-    src = "// Generated from data/demo. Synthetic observations.\nwindow.TEMIROBOT_DEMO=" + \
+    lens=(ROOT/"data/vision/lens-example.json").read_text(encoding="ascii")
+    require(json.loads(lens)["source"]=="DEMO" and json.loads(lens)["verdict"]=="EXAMPLE_ONLY","no field lens data")
+    rows["lens"]=lens
+    src = "// Generated from data/demo and data/vision. Synthetic observations.\nwindow.TEMIROBOT_DEMO=" + \
           json.dumps(rows, ensure_ascii=True, separators=(",", ":")) + ";\n"
     if check:
         require(DEMOS.read_text(encoding="ascii") == src, "changed bundled log")

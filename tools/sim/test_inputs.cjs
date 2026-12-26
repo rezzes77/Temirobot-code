@@ -9,6 +9,7 @@ globalThis.document={documentElement:{dataset:{engine:'offline'}}};
 for(const f of ['base','examples','scoring','replay','season','study','navigation','reader','demo','marks','crew-demo','validity']) require('../../sim/'+f+'.js');
 require('../../sim/observations.js');
 require('../../sim/trace.js');
+require('../../sim/lens.js');
 require('../../sim/survey.js');
 const {reader:R,replay:Q,marks:M,observers:O}=Temi;
 const root=path.resolve(__dirname,'../..');
@@ -492,7 +493,37 @@ function charts() {
   check(TEMIROBOT_NAV.track.length===300 && TEMIROBOT_NAV.results.length===5);
   for(const [i,r] of TEMIROBOT_NAV.track.entries()) check(r[0]===100*i && r.length===14 && r.every(Number.isFinite));
 }
+function lenses() {
+  const raw=read('data/vision/lens-example.json'),validate=Temi.lens.validate;
+  check(raw===TEMIROBOT_DEMO.lens && validate(raw).source==='DEMO');
+  const demo=JSON.parse(raw);
+  check(demo.testViews===10 && demo.candidateTest.pixels.n===513);
+  const local={...demo,source:'LOCAL',verdict:'REVIEW_WITH_MENTOR'};
+  check(validate(JSON.stringify(local)).source==='LOCAL');
+  const failed={...local,verdict:'REPEAT',reasons:['rejected'],rejected:['test-11']};
+  check(validate(JSON.stringify(failed)).rejected.length===1);
+  const inverse={...local,verdict:'REPEAT',reasons:['inverse'],inverse:{points:3185,bounded:true,failed:1,valid:false},
+    candidateTest:null,foldP95Deg:null,shift:null};
+  check(!validate(JSON.stringify(inverse)).inverse.valid);
+  for(const fn of [
+    d=>d.source='FIELD', d=>d.verdict='GO',d=>d.verdict='REVIEW_WITH_MENTOR',
+    d=>d.size[1]--,d=>d.tuneViews=15,d=>d.board[2]=0,d=>d.board[4]=15,
+    d=>d.reference[0]=1280,d=>d.candidate[3]=0,d=>d.candidate[6]=123,
+    d=>d.tuneCoverage.cells[1]=-1,d=>d.testCoverage.cells[1]++,
+    d=>d.fitRmsPx=8,d=>d.normalSpan[1]=.1,d=>d.inverse.failed=1,d=>d.inverse.points=0,
+    d=>d.testCoverage.fraction=.01,d=>d.rejected.push('test-01'),d=>d.reasons.push('rejected'),
+    d=>d.rejected.push('test-11'),d=>d.candidateTest.views[0].pixels.p95=100,d=>d.shift.samples.pop(),
+    d=>d.shift.samples[0][0]='1',d=>d.shift.normDeg.p95=0,d=>d.shift.grid[1]=8,
+    d=>d.referenceTest.views[0].view='test-02',d=>d.candidateTest.views[0].view='test-10',
+    d=>d.candidateTest.views[1].pixels.n=61,d=>d.candidateTest.pixels.rms+=.02,
+    d=>d.referenceTest.views.pop(),d=>d.referenceTest.views[1].rayDeg.n=1,d=>d.foldP95Deg[1]=null
+  ]) {
+    const d=JSON.parse(raw);fn(d);rejects(()=>validate(JSON.stringify(d)));
+  }
+  rejects(()=>validate(raw.slice(0,-5)));rejects(()=>validate(' '.repeat(131073)));
+}
 (async()=>{
+  lenses();
   compareSeason();scoring();lessons();observers();logs();traces();survey();replays();await labels();charts();
   console.log('Board input contracts PASS',count,'checks');
 })().catch(err=>{console.error(err);process.exitCode=1;});

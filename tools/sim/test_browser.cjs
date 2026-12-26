@@ -53,6 +53,13 @@ exercise(async({page,temp,base,file,root})=>{
 
   await page.goto(base+'#runs');
   await shown('#run-metric');
+  await click('#help');
+  for(const [button,pdf] of [['#paper-crew','T5_FIELD_RU.pdf'],['#paper-board','CHARUCO_A4.pdf']]) {
+    await download(button,pdf);
+    assert.deepEqual(fs.readFileSync(path.join(temp,pdf)),fs.readFileSync(path.join(root,'docs',pdf)));
+  }
+  await page.keyboard.press('Escape');await gone('#dialog');
+  console.log('Training PDFs from JAR identical to both original files');
   await choose('#run-mode','fault');await choose('#run-bucket','SCALE');
   await choose('#run-metric','verified');
   await has('.bar-profile b',/^0[,.]0%/);
@@ -326,6 +333,21 @@ exercise(async({page,temp,base,file,root})=>{
 
   await click('#to-optics'); await shown('#eye-view');
   await has('#eye-run',/SIM_COLORS/); await has('#eye-summary',/13,6/);
+  await click('#eye-lens');await shown('#ls-map');
+  await has('#ls-source',/Учебная/);await has('#ls-body',/0,485/);
+  await choose('#ls-set','tune');await has('#ls-coverage',/75,8/);
+  await choose('#ls-metric','rayDeg');await has('#ls-error-note',/Абсолютную/);
+  await selectRange('#ls-x',8);await selectRange('#ls-y',6);await has('#ls-sample',/639.*479/);
+  await at('#ls-map').click({position:{x:5,y:6}});await has('#ls-sample',/^0.*× 0/);
+  await click('.ls-params summary');await has('.ls-values',/fx/);
+  const lensFile=path.join(root,'data/vision/lens-example.json');
+  const lensDemo=JSON.parse(fs.readFileSync(lensFile,'utf8'));
+  lensDemo.referenceTest.views.pop();
+  await at('#ls-input').setInputFiles(asset('truncated.json',JSON.stringify(lensDemo)));
+  await shown('#ls-error');await gone('#ls-map');
+  await at('#ls-input').setInputFiles(lensFile);await shown('#ls-map');await gone('#ls-error');
+  await click('#intrinsics .actions a.link');await shown('#eye-view');
+  console.log('Lens report PASS held-out errors, coverage, grid, incorrect import and recovery');
   await click('#eye-stand');await shown('#stand-results');
   await has('#stand-results',/55,2%/);await has('#stand-results',/0,129/);
   await choose('#stand-pick','1');await has('#stand-results',/Нет кадров/);
@@ -434,7 +456,7 @@ exercise(async({page,temp,base,file,root})=>{
   await click('#to-practice');await shown('#obs-run');
   await has('#obs-source',/FIELD/);
   await at('#obs-robot').setInputFiles(path.join(demo,'duo.csv'));
-  await has('#obs-error',/симулятора/);
+  await changed('obs-error','симулятора');
   await click('#obs-store');await has('#obs-error',/списка/);
   for(const [key,value] of Object.entries({run:'TTEST',session:'S1',driver:'D01',battery_band:'B1',
           position:'A1',pair:'P1',window_ms:9200,exits:1,hits:2})) await input('#obs-'+key,value);
@@ -554,7 +576,7 @@ exercise(async({page,temp,base,file,root})=>{
   for(const source of images)fs.copyFileSync(source,path.join(temp,path.basename(source)));
   await at('#mark-input').setInputFiles(images);await shown('#mark-canvas');
   await has('#mark-meter',/0 из 2/);
-  await at('#mark-input').setInputFiles(images[0]);await has('#mark-error',/Два файла/);
+  await at('#mark-input').setInputFiles(images[0]);await changed('mark-error','Два файла');
   const canvas=at('#mark-canvas');
   await canvas.scrollIntoViewIfNeeded();
   const rect=await canvas.boundingBox();
@@ -614,7 +636,10 @@ exercise(async({page,temp,base,file,root})=>{
       if(key==='log') {
         await click('#to-wiring');await click('#cfg-demo');await sheet();
         await click('#cfg-fault');await sheet();await click('#wiring a');await shown('#to-optics');
-        await click('#to-optics');await shown('#eye-view');await click('#eye-stand');await sheet();
+        await click('#to-optics');await shown('#eye-view');await click('#eye-lens');await shown('#ls-map');await sheet();
+        await click('.ls-params summary');await click('.ls-help summary');await sheet();
+        await click('.ls-params summary');await click('.ls-help summary');await click('#intrinsics .actions a.link');
+        await click('#eye-stand');await sheet();
         await click('#eye-mount');await shown('#mt-plot');await sheet();
         await click('#mt-new');await shown('#mt-edit');await sheet();
         await click('#mt-demo');await shown('#mt-plot');await click('#mount a');await click('#optics .actions a');
@@ -629,7 +654,9 @@ exercise(async({page,temp,base,file,root})=>{
       }
     }
   }
-  console.log('128 layout checks PASS, plus 8 changed score cards');
+  console.log('144 layout checks PASS, plus 8 changed score cards');
+  const collisions=await page.evaluate(()=>[...document.querySelectorAll('[id]')].filter(x=>x.id&&document.getElementById(x.id)!==x).map(x=>x.id));
+  assert.deepEqual(collisions,[]);
   await page.goto(file);
   await verifyGame();await has('#connection',/Офлайн/);
   await click('#inspect-lens');await has('#dialog-body',/ID 34/);await click('#dialog-close');

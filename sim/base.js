@@ -149,6 +149,11 @@
     ctx.setTransform(w/Math.max(1,box.width),0,0,h/Math.max(1,box.height),0,0);
     return {ctx,w:box.width,h:box.height,dpr};
   };
-  window.Temi = {$,$$,e,icon,btn,pair,option,fill,message,clamp,num,pct,time,save,modal,close,notify,viewIntro,
+  const paper = (target,id) => {
+    const name=target?'CHARUCO_A4.pdf':'T5_FIELD_RU.pdf';
+    const href=desktop?(target?'charuco-a4.pdf':'t5-field.pdf'):'../docs/'+name;
+    return e('a',{id,href,download:name,class:'btn outline'},icon('save'),target?'Мишень A4':'Памятка T5');
+  };
+  window.Temi = {$,$$,e,icon,btn,pair,option,fill,message,clamp,num,pct,time,save,modal,close,notify,viewIntro,paper,
     desktop,name,key,view,fit,modules:{},hooks:{},colors:{red:'#c1383d',blue:'#1665b5',gold:'#f1b925',ink:'#162529',teal:'#08705e'}};
 })();

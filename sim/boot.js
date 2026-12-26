@@ -6,6 +6,7 @@
   sectionNames.practice='Наблюдатель';
   sectionNames.optics='Limelight';
   sectionNames.mount='Крепление Limelight';
+  sectionNames.intrinsics='Объектив Limelight';
   sectionNames.wheels='Энкодеры колёс';
   sectionNames.wiring='Карта подключений';
   sectionNames.score='Пересчёт очков';
@@ -26,7 +27,7 @@
     page=id;
     for(const el of $$('.view')) el.hidden=el.id!==id;
     for(const a of $$('#pages a')) {
-      if(a.hash==='#'+(['practice','optics','mount','wiring'].includes(id)?'log':id==='score'?'season':id==='wheels'?'navigation':id)) a.setAttribute('aria-current','page');
+      if(a.hash==='#'+(['practice','optics','mount','wiring','intrinsics'].includes(id)?'log':id==='score'?'season':id==='wheels'?'navigation':id)) a.setAttribute('aria-current','page');
       else a.removeAttribute('aria-current');
     }
     document.title=sectionNames[id]+' · Temirobot BIOBUZZ';
@@ -66,6 +67,7 @@
         } catch { close(); notify('Связи с локальным процессом нет.'); }
       },'btn primary','power')));
   $('help').onclick=()=>modal('Тренировка в Temirobot',
+    e('div',{class:'actions'},window.Temi.paper(false,'paper-crew'),window.Temi.paper(true,'paper-board')),
     e('p',null,desktop?'Задайте условия и нажмите «Рассчитать матч». Повторите тот же номер с другим профилем, оставив остальные настройки.':
       'Открыты 29 встроенных повторов. Чтобы менять старт и сочетания условий, запустите Start.command на Mac или Start.cmd на Windows.'),
     e('p',{class:'callout'},'Это локальная модель. Команды не передаются роботу. Параметры синтетической механики непригодны для настройки моторов.'),

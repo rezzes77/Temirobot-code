@@ -219,6 +219,8 @@ def vision(out):
     check_venv()
     run(PY,"-B","tools/vision/test_ll_monitor.py","-v")
     run(PY,"-B","tools/vision/field_eval.py","--self-test")
+    run(*JAVAC,"-d",out,JAVA/"vision/CameraGeometry.java",ROOT/"tests/vision/LensOracle.java")
+    run(PY,"-B","tools/vision/lens_trial.py","--classes",out)
     colors=out/"season-colors.jsonl"
     run(PY,"-B","tools/vision/season_eval.py","--check","--packets",colors)
     carpet=out/"carpet.jsonl"

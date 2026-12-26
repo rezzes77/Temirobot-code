@@ -26,7 +26,9 @@ public final class Desktop {
         try (BufferedReader lines=new BufferedReader(new InputStreamReader(asset("files.txt"),StandardCharsets.US_ASCII))) {
             String name;
             while ((name=lines.readLine())!=null) {
-                if (!name.matches("[a-z0-9_-]+\\.(js|html|css|svg|woff2)")) throw new IOException("asset manifest");
+                if (!name.matches("[a-z0-9_-]+\\.(js|html|css|svg|woff2)")
+                        && !name.equals("charuco-a4.pdf") && !name.equals("t5-field.pdf"))
+                    throw new IOException("asset manifest");
                 files.add(name);
             }
         }
@@ -55,6 +57,7 @@ public final class Desktop {
         if (path.endsWith(".css")) return "text/css; charset=utf-8";
         if (path.endsWith(".svg")) return "image/svg+xml";
         if (path.endsWith(".woff2")) return "font/woff2";
+        if (path.endsWith(".pdf")) return "application/pdf";
         return "text/html; charset=utf-8";
     }
     private static void reply(HttpExchange e,int code,String mime,byte[] data) throws IOException {
