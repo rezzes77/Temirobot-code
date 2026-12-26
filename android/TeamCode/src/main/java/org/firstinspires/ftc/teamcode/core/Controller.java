@@ -4,6 +4,7 @@ import org.firstinspires.ftc.teamcode.config.Ports;
 import org.firstinspires.ftc.teamcode.config.CrewMap;
 import org.firstinspires.ftc.teamcode.config.Profile;
 import org.firstinspires.ftc.teamcode.rules.MatchTimer;
+import org.firstinspires.ftc.teamcode.rules.BioBuzz;
 import org.firstinspires.ftc.teamcode.config.Profile.*;
 import org.firstinspires.ftc.teamcode.core.Inputs.Pad;
 import org.firstinspires.ftc.teamcode.drive.Drive;
@@ -62,7 +63,7 @@ public final class Controller {
         if (crew!=null) {
             crew.veto();
             prior.source="LIVE_VETO";
-            prior.exact=false; prior.low=0; prior.high=org.firstinspires.ftc.teamcode.rules.BioBuzz.CAPACITY;
+            prior.exact=false; prior.low=0; prior.high=BioBuzz.CAPACITY;
         }
         else if (practice!=null) practice.interrupt();
     }

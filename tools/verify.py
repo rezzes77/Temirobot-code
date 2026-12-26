@@ -36,7 +36,7 @@ def menu():
 
 
 def compile_core(out):
-    src=[f for pkg in ("config","core","drive","intake","scoring","vision","rules")
+    src=[f for pkg in ("config","core","drive","intake","scoring","vision","rules","navigation")
          for f in sorted((JAVA/pkg).glob("*.java"))]
     tests=sorted(f for f in (ROOT/"tests").glob("*/*.java") if f.parent.name!="sdk")
     run(*JAVAC,"-d",out,*src,*tests)
@@ -45,7 +45,8 @@ def compile_core(out):
 def jvm(out):
     compile_core(out)
     tests=TESTS.copy()
-    tests.extend(["tests.InventoryProofTest","tests.DuoTest","tests.RecorderTest","tests.VisionFlowTest","tests.SeasonVisionTest",
+    tests.extend(["tests.InventoryProofTest","tests.DuoTest","tests.RecorderTest","tests.NavigationTest","tests.NavigationBench",
+                  "tests.VisionFlowTest","tests.SeasonVisionTest",
                   "tests.RulesTest","tests.SeasonOracle"])
     for name in tests:
         run("java","-ea","-cp",out,name)
@@ -99,6 +100,7 @@ def sdk(out):
 
 
 def python_tests():
+    run(sys.executable,"-B","tools/navigation_plot.py","--check")
     run(sys.executable,"-B","tools/season/test_season.py","-q")
     run(sys.executable,"-B","tools/season/render.py","--check")
     run(sys.executable,"-B","-m","unittest","discover","-s","tools","-p","test_analysis.py","-v")
@@ -251,7 +253,8 @@ def main():
                             "MechanismsTest PASS","VisionTest PASS","VisionFlowTest PASS","HubContract PASS",
                             "LimelightBallsTest PASS","LLPacketTest PASS","SeasonPacketTest PASS",
                             "Season stream","SeasonVision PASS","TagBench PASS","Tag pixels","SeasonVisionTest PASS","FieldEval PASS",
-                            "DuoTest PASS","RecorderTest","InventoryProofTest","RulesTest","SeasonOracle PASS","Black9 PASS","Ran ","SOURCE ZIP")):
+                            "DuoTest PASS","RecorderTest","InventoryProofTest","NavigationTest","NavigationBench",
+                            "PASS BIOBUZZ","RulesTest","SeasonOracle PASS","Black9 PASS","Ran ","SOURCE ZIP")):
                         print(" ",row)
     return result
 
