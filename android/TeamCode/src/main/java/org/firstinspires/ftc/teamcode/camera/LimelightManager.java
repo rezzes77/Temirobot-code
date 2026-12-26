@@ -10,6 +10,8 @@ import org.firstinspires.ftc.robotcore.external.navigation.Pose3D;
 import org.firstinspires.ftc.robotcore.external.navigation.Position;
 import org.firstinspires.ftc.teamcode.config.LimelightConfig;
 import org.firstinspires.ftc.teamcode.config.LimelightConfig.Mode;
+import org.firstinspires.ftc.teamcode.navigation.FloorObservation;
+import org.firstinspires.ftc.teamcode.navigation.PoseEstimator;
 import org.firstinspires.ftc.teamcode.vision.AprilTagLocalization;
 import org.firstinspires.ftc.teamcode.vision.AprilTagLocalization.Cluster;
 import org.firstinspires.ftc.teamcode.vision.AprilTagLocalization.Member;
@@ -234,6 +236,11 @@ public final class LimelightManager implements AutoCloseable {
     public boolean freshEvidence(long now) {
         return recent(now) && state==State.FRESH && nativeValid && colors!=null && colors.complete()
             && colors.total>0 && lastAccepted==now;
+    }
+    /** Optional, passive geometry only. The default profile has no surveyed mount. */
+    public FloorObservation floor(long now,int index,boolean restingOnFloor,double centerCm,PoseEstimator history) {
+        return FloorObservation.project(now,display(now),index,freshEvidence(now),config.maxAgeMs,
+                config.mount,restingOnFloor,centerCm,history);
     }
     public int members(long now) { return recent(now) && members!=null ? members.length : 0; }
     public Member member(long now,int i) { return i>=0 && i<members(now) ? members[i] : null; }

@@ -8,6 +8,10 @@ import java.util.Arrays;
 import org.firstinspires.ftc.teamcode.camera.LimelightManager;
 import org.firstinspires.ftc.teamcode.config.LimelightConfig;
 import org.firstinspires.ftc.teamcode.config.LimelightConfig.Mode;
+import org.firstinspires.ftc.teamcode.navigation.FloorObservation;
+import org.firstinspires.ftc.teamcode.navigation.Pose2;
+import org.firstinspires.ftc.teamcode.navigation.PoseEstimator;
+import org.firstinspires.ftc.teamcode.vision.CameraGeometry;
 import org.firstinspires.ftc.teamcode.rules.BioBuzz.Element;
 import org.firstinspires.ftc.teamcode.vision.AprilTagLocalization;
 import org.firstinspires.ftc.teamcode.vision.ColorDetections;
@@ -151,6 +155,7 @@ public final class SeasonPacketTest {
         f.set(frame(4).put("v",0)); expect(m.poll(300)==State.FRESH,"native v=0");
         expect(m.display(300)!=null && !m.nativeValid(300) && !m.freshEvidence(300),"preview");
         f.set(frame(5)); expect(m.poll(350)==State.FRESH && m.freshEvidence(350),"native v=1");
+        expect(m.floor(350,0,true,3.55,null).state==FloorObservation.State.NO_CALIBRATION,"default mount disabled");
         long age=m.age(350);
         expect(m.poll(400)==State.DUPLICATE && m.age(400)==age+50 && !m.freshEvidence(400),"cached result");
         expect(m.display(350+180-age)==null && m.age(550)==-1,"passive expiry");
@@ -338,8 +343,40 @@ public final class SeasonPacketTest {
         }
     }
 
+    private static void passiveFloor() throws Exception {
+        Fake f=new Fake();
+        LimelightConfig fixture=new LimelightConfig("limelight",1,2,30,180,
+            CameraGeometry.LL3A_REFERENCE,new CameraGeometry.Mount(6,2,32,3,18,-2));
+        PoseEstimator history=new PoseEstimator(new PoseEstimator.Model(28,110,0,150,-1));
+        history.reset(400,new Pose2(55,12,0),Double.NaN);
+        try (LimelightManager m=new LimelightManager(f,fixture,Mode.COLORS)) {
+            expect(m.start(),"lab start");
+            for (int i=1;i<=8;i++) {
+                long t=400+i*60;
+                history.predict(t,1.2,.9,Double.NaN);
+                f.online=i!=4;
+                f.set(frame(i).put("v",i==6?0:1));
+                if (i==8) f.result.setControlHubTimeStamp(System.currentTimeMillis()-300);
+                m.poll(t);
+                boolean fresh=i==2 || i==3 || i==7;
+                FloorObservation item=m.floor(t,0,true,4.55,history);
+                expect(item.measured()==fresh,"one fresh result "+i+" "+m.note());
+                if (fresh) {
+                    expect(item.captureMs==t-m.age(t) && item.observedMs==t && item.type==Element.RED_NECTAR,
+                        "native exposure time");
+                    expect(item.left<0 && item.forward>0 && item.bearingDeg()<0,"axis sign");
+                    expect(!m.floor(t,0,false,4.55,history).measured(),"no target plane");
+                    expect(!m.floor(t,1,true,4.55,history).measured(),"absent second ball");
+                }
+                m.poll(t+10);
+                expect(!m.floor(t+10,0,true,4.55,history).measured(),"cached read");
+            }
+        }
+        expect(f.stops==1,"lab close");
+    }
     public static void main(String[] args) throws Exception {
         faults();
+        passiveFloor();
         tags();
         consistency();
         if (args.length>0) stream(args[0],false);

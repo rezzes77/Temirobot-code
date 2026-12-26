@@ -44,7 +44,7 @@
 | Открыть в Android Studio | **[android](android/)** с модулями TeamCode и FtcRobotController. Код команды в [пакете Java](android/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/) |
 | Внести правку и проверить сборку | [Руководство программиста](docs/PROGRAMMER.md), [архитектура](docs/ARCHITECTURE.md), [настройка оборудования](docs/PROFILE.md) |
 | Подготовить камеру | [SnapScript для POLLEN и NECTAR](limelight/biobuzz.py), [параметры слотов](limelight/next-config.json), [инструкция по веб-панели](docs/LIMELIGHT_NEXT.md), [разметка](sim/index.html#labels) |
-| Проверить результаты зрения | [Числовой журнал](docs/CAMERA_LOG.md), [положение камеры относительно робота](docs/CAMERA_MOUNT.md), [сравнение детекторов](docs/VISION_BENCH.md), [предыдущий скрипт BB9.5](limelight/black_balls_9.py) |
+| Проверить результаты зрения | [Числовой журнал](docs/CAMERA_LOG.md), [положение камеры относительно робота](docs/CAMERA_MOUNT.md), [сравнение детекторов](docs/VISION_BENCH.md), [задержка и положение мяча](docs/FLOOR.md), [предыдущий скрипт BB9.5](limelight/black_balls_9.py) |
 | Провести опыт с наблюдателем | [Бланк](sim/index.html#practice), [протокол сравнения](docs/EXPERIMENTS.md), [просмотр CSV](sim/index.html#log), [диагностика](docs/TELEMETRY.md) |
 | Изучить правила и стратегию | [Соответствие TU15](docs/RULES_COMPLIANCE.md), [Team Updates и Q&A](docs/UPDATES_QA.md), [анализ 18 557 реальных протоколов двух выборок](docs/SEASON.md), [тренировочный счёт](sim/index.html#score) |
 | Проверить сценарии | [91 200 виртуальных матчей](docs/VIRTUAL_MATCHES.md), [навигация](docs/NAVIGATION.md), [экран серий](sim/index.html#runs), [сравнение методов](docs/ENGINEERING_RESEARCH.md) |

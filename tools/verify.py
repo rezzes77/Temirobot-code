@@ -46,7 +46,7 @@ def jvm(out):
     compile_core(out)
     tests=TESTS.copy()
     tests.extend(["tests.InventoryProofTest","tests.DuoTest","tests.DuoRehearsalTest","tests.BoundaryTest","tests.RecorderTest","tests.DiagnosticsTest",
-                  "tests.NavigationTest","tests.NavigationBench",
+                  "tests.NavigationTest","tests.NavigationBench","tests.FloorObservationTest",
                   "tests.WheelAgreementTest","tests.WheelSurveyTest","tests.StrategyTest","tests.sim.FieldTest","tests.sim.MatchSuite",
                   "tests.sim.CrewLabTest","tests.VisionFlowTest","tests.SeasonVisionTest","tests.StreamMetricsTest",
                   "tests.RulesTest","tests.SeasonOracle"])
@@ -232,7 +232,9 @@ def vision(out):
     run(PY,"-B","tools/vision/check_black_9.py","--packets",packets)
     cp=classpath(out)
     run(*JAVAC,"-cp",cp,"-d",out,JAVA/"vision/LimelightBalls.java",ROOT/"tests/sdk/LLPacketTest.java")
-    run(*JAVAC,"-cp",cp,"-sourcepath",JAVA.parents[3],"-d",out,ROOT/"tests/sdk/SeasonPacketTest.java")
+    run(*JAVAC,"-cp",cp,"-sourcepath",JAVA.parents[3],"-d",out,
+        ROOT/"tests/sdk/SeasonPacketTest.java",ROOT/"tests/sdk/FloorStream.java")
+    run(PY,"-B","tools/vision/floor_trial.py","--check","--cp",str(out)+os.pathsep+cp)
     if shutil.which("node") and int(sp.check_output(["node","-p","process.versions.node.split('.')[0]"],text=True))>=18:
         run(*JAVAC,"-d",out,JAVA/"vision/CameraGeometry.java",ROOT/"tests/vision/MountOracle.java")
         run(PY,"-B","tools/vision/mount_oracle.py",out)

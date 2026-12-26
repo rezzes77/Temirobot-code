@@ -237,6 +237,20 @@ exercise(async({page,temp,base,file,root})=>{
   await selectRange('#nav-slider',0);
   await has('#nav-time',/^0:00.0$/);await has('#nav-diff-2',/^0,00/);
   for(const check of await at('.nav-options input').all()) await check.uncheck();
+  await click('#navigation .actions button');
+  assert.equal(await at('#floor-test').inputValue(),'d90');
+  const floor=JSON.parse(fs.readFileSync(path.join(root,'data/vision/floor_benchmark.json'),'utf8'));
+  assert.deepEqual(await page.evaluate(()=>window.TEMIROBOT_FLOOR),floor);
+  for(const [key,d] of Object.entries(floor.runs)) {
+    await choose('#floor-test',key);
+    assert.equal(await at('#floor-result .component').count(),d.measured?3:0);
+    if(d.measured) {
+      const value=await text('#floor-result .component:nth-of-type(2) b');
+      assert.ok(Math.abs(Number(value.replace(',','.'))-d.compensatedCm.rms)<.0051);
+    } else await has('#floor-result',/Нет координат/);
+  }
+  await choose('#floor-test','d90');
+  console.log('Paired LLResult floor delay, TTL and missing calibration PASS');
   await tab('log');
   console.log('Study groups',groups,'season filters 10, trajectory controls PASS');
 

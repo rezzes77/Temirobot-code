@@ -345,6 +345,55 @@
     },100);
     renderPath();
   }
+  function floorExperiment() {
+    const trial=window.TEMIROBOT_FLOOR;
+    const variants={
+      d0:'0 мс · без задержки',d40:'40 мс',d90:'90 мс',d130:'130 мс',d140:'140 мс',
+      d179:'179 мс',d180:'180 мс',d220:'220 мс',early20:'90 мс · оценка 70 мс',
+      late20:'90 мс · оценка 110 мс',slip:'90 мс · буксование',pitchPlus:'90 мс · наклон +2°',
+      pitchMinus:'90 мс · наклон −2°',uncalibrated:'90 мс · нет крепления в профиле'
+    };
+    const box=e('div',{id:'floor-result',class:'two-wide','aria-live':'polite'});
+    const field=picker('floor-test','Возраст кадра при получении',variants,show);
+    const select=field.querySelector('select');
+    select.value='d90';
+    function show() {
+      const d=trial.runs[select.value],old=d.uncompensatedCm,now=d.compensatedCm;
+      const text=!d.measured ?
+        d.mounted===false ? 'Положение камеры на роботе неизвестно. На вашем шасси по умолчанию действует это ограничение.' :
+        d.stale ? 'Кадр достиг предельного возраста. Устаревшие координаты отклонены.' :
+        'Между кадрами проходит 40 мс. К приходу следующего кадра предыдущему уже 180 мс или больше. Для устойчивого потока нужны два свежих кадра подряд.' :
+        d.pitch ? 'Ошибка наклона смещает точку пересечения луча с полом. Уточните крепление перед проверкой дальности.' :
+        d.bias ? 'При неверном возрасте программа использует положение шасси в другой момент. Повтор пакета может прервать поток.' :
+        d.slip ? 'В модели путь слева завышен на 4 %, справа занижен на 2 %. Доступен точный курс.' :
+        d.age ? 'В каждом сравнении использованы одни и те же изображения. Схема применима к неподвижному мячу на известной плоскости.' :
+        'При мгновенной доставке пересчёт не меняет координаты. Ошибка остаётся из-за изображения и округления центра.';
+      const plot=group('bar-list');
+      if(now) {
+        const top=Math.max(1,old.rms,now.rms,now.p95);
+        const line=(label,value,color)=>group('component',e('span',null,label),
+          group('measure',bar(value/top,color)),e('b',null,num(value,2)));
+        plot.append(note('Ошибка положения мяча, см. Сравниваем с точной позицией при получении кадра.'),
+          line('До · RMSE',old.rms,'#647989'),line('После · RMSE',now.rms,'#17796a'),
+          line('После · p95',now.p95,'#a2641c'),
+          note('Направление, p95 после пересчёта '+num(d.bearingDeg.p95,2)+'°. '+num(d.improved)+' из '+num(d.matched)+' оценок стали точнее.'));
+      } else plot.append(e('strong',null,'Нет координат для сравнения'));
+      plot.append(e('p',{class:'callout'},text));
+      box.replaceChildren(plot,info([
+        ['Измерений',num(d.measured)],['Прогрев потока',num(d.warming)],
+        ['Повтор / зависание',num(d.duplicate)+' / '+num(d.frozen)],
+        ['Нет связи / устарели',num(d.offline)+' / '+num(d.stale)],
+        ['Попытки сбора',num(d.attempted)],['Импульс входа',num(d.collected)],
+        ['Без подтверждения',num(d.unknown)]]));
+    }
+    show();
+    const panel=block(subtitle('Где мяч к моменту получения кадра','Синтетика · FTC SDK 12'),
+      group('fields',field,e('strong',null,num(trial.tracks)+' проездов · '+num(trial.images)+' кадров')),
+      box,note('Статистика опыта с виртуальной камерой. Шасси может ехать и поворачивать. Для учёта захвата нужен отдельный сигнал датчика. Исчезновение мяча не меняет счётчик.'),
+      e('a',{class:'link',href:'#mount'},'Проверить крепление по замерам'));
+    panel.id='floor-lab';
+    return panel;
+  }
   T.modules.navigation={init(){
     const legend=group('nav-options');
     nav.results.forEach((m,i)=>{
@@ -362,7 +411,8 @@
       'Один и тот же путь для пяти способов оценки положения. Включайте линии и сравнивайте с белой траекторией.',
       'Стендовая модель'),
       group('actions',e('a',{href:'#wheels',id:'to-wheels',class:'btn outline'},T.icon('route'),'Проверить энкодеры'),
-        e('span',{class:'note'},'Колёса FL, FR, BL, BR из WheelCheck. Журнал и замеры с тренировки.')),
+        btn('Задержка камеры',()=>{pauseNav();$('floor-test').focus({preventScroll:true});
+          $('floor-lab').scrollIntoView({block:'center'});},'btn outline','focus')),
       group('nav-grid',
         group('nav-route',group('nav-strip',e('span',null,'Точная поза'),e('strong',{id:'nav-pose'})),
           e('canvas',{id:'nav-plot',width:640,height:480,role:'img','aria-label':'Трасса и ошибки разных методов в сантиметрах'}),
@@ -376,6 +426,7 @@
         table(['Метод','RMSE, см','p95, см','CPU на шаг, нс'],nav.results.map(m=>[m.label,num(m.rms,2),num(m.p95,2),num(m.cpu,1)]),
           'Сравнение пяти оценивателей'),
         note('Только расчёт позы на Mac, без USB и обработки изображений. RMSE — среднеквадратическая ошибка, в 95 % измерений ошибка не превышает p95. Данные заложены в эксперимент и не подтверждают датчики на роботе.')));
+    $('navigation').append(floorExperiment());
     new ResizeObserver(renderPath).observe($('nav-plot'));
     addEventListener('temi:pause',pauseNav);
     document.addEventListener('visibilitychange',()=>{if(document.hidden) pauseNav();});
