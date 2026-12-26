@@ -17,7 +17,8 @@ REQUIRED=("android/gradlew","android/gradle/wrapper/gradle-wrapper.jar","android
           "WORKLOG.md","docs/FIRST_PRACTICE.md","docs/PRACTICE_CARD_RU.pdf",
           "tools/verify.sh","tests/core/Rig.java","data/KZAKQ1_2026_47_matches.csv",
           "docs/BIOBUZZ_PRACTICE.md","docs/T4_DRIVER_RU.pdf","tests/core/IntegratedMatch.java","tests/core/ManualTest.java",
-          "tools/match_view.py")
+          "tools/match_view.py","limelight/black_balls_9.py","limelight/Check-FPS.command",
+          "limelight/Copy-Script.command","docs/LIMELIGHT_9.md")
 TEXT=(".md",".py",".java",".csv",".xml",".gradle",".sh",".properties",".txt")
 
 
@@ -50,7 +51,7 @@ def check(bundle):
                 ensure(b"-----BEGIN " + b"PRIVATE KEY" not in data, "private key "+str(p))
         for path in REQUIRED:
             ensure(path in z.namelist(),"missing "+path)
-        for path in ("tools/verify.sh","android/gradlew"):
+        for path in ("tools/verify.sh","android/gradlew","limelight/Copy-Script.command","limelight/Check-FPS.command"):
             ensure((z.getinfo(path).external_attr>>16)&0o111,"not executable "+path)
         print("ZIP PASS CRC paths permissions exclusions Git",revision,"files",sum(not e.is_dir() for e in z.infolist()))
         return revision

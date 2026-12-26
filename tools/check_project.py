@@ -38,7 +38,8 @@ def check():
                 require(not re.search(r"^import (android|com\.qualcomm|org\.opencv|org\.firstinspires\.ftc\.(?!teamcode))",
                                       code, flags=re.M), "SDK leaked into JVM "+path.name)
             require("import tests." not in code and "Thread.sleep(" not in code, path.name)
-            require(not re.search(r"\b(java\.net|Socket|HttpClient|Retrofit|Limelight3A)\b",code),path.name)
+            require(not re.search(r"\b(java\.net|Socket|HttpClient|Retrofit)\b",code),path.name)
+            require("Limelight3A" not in code or path==JAVA/"opmode/BallCheck.java",path.name)
         for annotation,params in re.findall(r"@(Autonomous|TeleOp)\s*\((.*?)\)",code,re.S):
             if "@Disabled" in code:
                 skipped.append(path.name)
@@ -57,6 +58,7 @@ def check():
         "Temirobot FeederCheck":("TeleOp","Diagnostics"),
         "Temirobot ShooterCheck":("TeleOp","Diagnostics"),
         "Temirobot VisionCheck":("TeleOp","Diagnostics"),
+        "Temirobot BallCheck":("TeleOp","Diagnostics"),
         "Temirobot AutoCheck":("TeleOp","Diagnostics"),
         "Temirobot DryRun":("TeleOp","Diagnostics")},str(names))
     require("PortCheck.java" in skipped,"PortCheck must stay disabled in the portable build")

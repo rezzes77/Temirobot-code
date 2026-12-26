@@ -19,7 +19,8 @@ WORK=ROOT/".verify"
 JAVA=ROOT/"android/TeamCode/src/main/java/org/firstinspires/ftc/teamcode"
 PY=ROOT/".venv/bin/python"
 JAVAC=["javac","--release","8","-encoding","UTF-8","-Xlint:all,-options,-classfile","-Werror"]
-TESTS=["tests.CoreTest","tests.NamedDriveTest","tests.ManualTest","tests.MatchTest","tests.MechanismsTest","org.firstinspires.ftc.teamcode.vision.VisionTest"]
+TESTS=["tests.CoreTest","tests.NamedDriveTest","tests.ManualTest","tests.MatchTest","tests.MechanismsTest",
+       "org.firstinspires.ftc.teamcode.vision.VisionTest","org.firstinspires.ftc.teamcode.vision.LimelightBallsTest"]
 
 
 def run(*args, cwd=ROOT):
@@ -115,6 +116,13 @@ def check_venv():
 
 def vision(out):
     check_venv()
+    run(PY,"-B","tools/vision/test_ll_monitor.py","-v")
+    packets=out/"limelight9.jsonl"
+    run(PY,"-B","tools/vision/check_black_9.py","--packets",packets)
+    cp=classpath(out)
+    run(*JAVAC,"-cp",cp,"-d",out,JAVA/"vision/LimelightBalls.java",ROOT/"tests/sdk/LLPacketTest.java")
+    run("java","-ea","-cp",str(out)+os.pathsep+cp,
+        "com.qualcomm.hardware.limelightvision.LLPacketTest",packets)
     desktop=ensure(CACHE/DESKTOP,LIBS[DESKTOP],False)
     src=ensure(CACHE/"opencv.aar",LIBS["opencv.aar"],False)
     with zipfile.ZipFile(src) as archive:
@@ -140,7 +148,7 @@ def apk_info():
             raise ValueError("Damaged APK")
         dex=b"".join(a.read(n) for n in a.namelist() if n.endswith(".dex"))
         for name in ["Driver","MatchAuto","Inspect","DryRun","PortCheck","PracticeDrive","PracticeManual",
-                     "IntakeCheck","FeederCheck","ShooterCheck","VisionCheck","AutoCheck"]:
+                     "IntakeCheck","FeederCheck","ShooterCheck","VisionCheck","BallCheck","AutoCheck"]:
             if f"Lorg/firstinspires/ftc/teamcode/opmode/{name};".encode() not in dex:
                 raise ValueError("Missing "+name)
         for name in ["Ltests/Fixture;","Ltests/Rig;","Ltests/IntegratedMatch;","Lorg/firstinspires/myamircode/teamcode/MyAmirAuto;"]:
@@ -225,7 +233,8 @@ def main():
             else:
                 for row in body.splitlines():
                     if row.startswith(("Replay PASS","Soak PASS","Mac worst","CoreTest PASS","NamedDriveTest PASS","ManualTest PASS","MatchTest PASS","OK (","IntegratedMatch PASS","Integrated trace","Integrated viewer",
-                            "MechanismsTest PASS","VisionTest PASS","VisionFlowTest PASS","HubContract PASS","Ran ","SOURCE ZIP")):
+                            "MechanismsTest PASS","VisionTest PASS","VisionFlowTest PASS","HubContract PASS",
+                            "LimelightBallsTest PASS","LLPacketTest PASS","Black9 PASS","Ran ","SOURCE ZIP")):
                         print(" ",row)
     return result
 
