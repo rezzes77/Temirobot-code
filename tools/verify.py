@@ -46,7 +46,8 @@ def jvm(out):
     compile_core(out)
     tests=TESTS.copy()
     tests.extend(["tests.InventoryProofTest","tests.DuoTest","tests.RecorderTest","tests.NavigationTest","tests.NavigationBench",
-                  "tests.StrategyTest","tests.sim.FieldTest","tests.VisionFlowTest","tests.SeasonVisionTest",
+                  "tests.StrategyTest","tests.sim.FieldTest","tests.sim.MatchSuite",
+                  "tests.VisionFlowTest","tests.SeasonVisionTest",
                   "tests.RulesTest","tests.SeasonOracle"])
     for name in tests:
         run("java","-ea","-cp",out,name)

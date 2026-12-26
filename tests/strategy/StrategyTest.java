@@ -130,6 +130,13 @@ public final class StrategyTest {
         }
         ok(a.stage()==Stage.STOP && a.reason()==Reason.LATE_ACK,"late confirmation cannot resume");
         a=balanced(0);
+        a.step(300,frame(300)); a.step(400,frame(400));
+        f=frame(500); f.veto=true; f.ack=1;
+        ok(a.step(500,f)==Stage.PARK && a.detour()==Reason.VETO && !a.offered(),"veto before transfer");
+        a=balanced(0);
+        f=frame(300); f.veto=true;
+        ok(a.step(300,f)==Stage.STOP && a.reason()==Reason.BAD_ACK,"unsolicited veto");
+        a=balanced(0);
         int ack=0;
         for (int t=300;t<=4000 && a.stage()!=Stage.PARK;t+=100) {
             f=frame(t); f.ack=ack; f.pollen=4-ack;

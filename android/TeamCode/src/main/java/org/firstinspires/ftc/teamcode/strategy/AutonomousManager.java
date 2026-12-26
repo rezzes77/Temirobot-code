@@ -15,7 +15,7 @@ public final class AutonomousManager {
     public enum Stage { SETUP, ROUTE, OBSERVE, WAIT_ACK, PARK, DONE, STOP }
     public enum Reason {
         START, CHECKPOINT, VIEW, PENDING, COMPLETED, BUDGET, NO_VIEW, IMU_LIMIT,
-        LOAD_LIMIT, SENSOR, LOST, CLOCK, CANCEL, BLOCKED, TIME_LIMIT, LATE_ACK, STALLED, BAD_ACK
+        LOAD_LIMIT, SENSOR, LOST, CLOCK, CANCEL, BLOCKED, TIME_LIMIT, LATE_ACK, STALLED, BAD_ACK, VETO
     }
     public static final class Course {
         public final Alliance side;
@@ -50,6 +50,8 @@ public final class AutonomousManager {
         public long poseAt=-1, tagAt=-1;
         public double sigmaCm=Double.NaN,sigmaYaw=Double.NaN,confidence;
         public boolean encoders,imu,clear,cancel,stationary,tagStable,atTarget;
+        /** One-tick, positive confirmation that a virtual offer was refused BEFORE any transfer. */
+        public boolean veto;
         public int pollen=-1,tag=-1,ack;
     }
 
@@ -113,12 +115,14 @@ public final class AutonomousManager {
                 || !(f.sigmaCm>=0 && f.sigmaCm<=limits.maxErrorCm
                 && f.sigmaYaw>=0 && f.sigmaYaw<=limits.maxYawRad)) return stop(now,Reason.LOST);
         if (!f.clear) return stop(now,Reason.BLOCKED);
-        if (f.ack<offers-(stage==Stage.WAIT_ACK?1:0) || f.ack>offers) return stop(now,Reason.BAD_ACK);
+        if (f.ack<offers-(stage==Stage.WAIT_ACK?1:0) || f.ack>offers
+                || f.veto && (stage!=Stage.WAIT_ACK || f.ack!=offers)) return stop(now,Reason.BAD_ACK);
         if ((stage==Stage.OBSERVE || stage==Stage.WAIT_ACK)
                 && !course.waypoint(course.length()-1).contains(f.pose)) return stop(now,Reason.LOST);
         if (stage==Stage.WAIT_ACK) {
             if (now-entered>=limits.attemptMs) return stop(now,Reason.LATE_ACK);
             if (f.ack!=offers) return stage;
+            if (f.veto) return usePark(now,Reason.VETO);
             if (f.pollen==0 || offers>=BioBuzz.PRELOAD) return usePark(now,Reason.COMPLETED);
             change(now,Stage.OBSERVE,Reason.VIEW);
         }

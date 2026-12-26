@@ -32,8 +32,8 @@ final class Scenario {
         switch (profile) {
             case CONSERVATIVE: return new Course(team(side),park(main),point(side,63,202,4));
             case BALANCED: return new Course(team(side),park(main),point(side,85,180,4));
-            case NAVIGATION: return new Course(team(side),park(main),point(side,65,171,4),
-                point(side,86,126,4),point(side,54,167,4),point(side,85,226,4));
+            case NAVIGATION: return new Course(team(side),park(main),point(side,58,214,4),
+                point(side,89,159,4),point(side,41,166,4),point(side,87,222,4));
             default: return new Course(team(side),park(main));
         }
     }
