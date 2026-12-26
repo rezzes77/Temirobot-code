@@ -59,7 +59,7 @@ public final class HubContract {
         throw new AssertionError("Unexpected SDK call " + method);
     };
 
-    private static final class Wire implements InvocationHandler {
+    static final class Wire implements InvocationHandler {
         final Role role;
         final Object controller;
         final String address;
@@ -67,7 +67,7 @@ public final class HubContract {
         final List<String> writes = new ArrayList<>();
         double command, position = .4;
         boolean manualRoller;
-        Runnable onVelocity;
+        Runnable onVelocity,onPower;
 
         Wire(Role role, Object controller, String address, int port) {
             this.role = role;
@@ -91,6 +91,7 @@ public final class HubContract {
                 case "setPower":
                     check(!role.roller() || manualRoller || (double) args[0] == 0, "open-loop roller");
                     command = (double) args[0];
+                    if (onPower!=null) onPower.run();
                     break;
                 case "setVelocity":
                     check(role.roller() && args.length == 1 && args[0] instanceof Double, "velocity overload");
@@ -111,7 +112,7 @@ public final class HubContract {
     }
 
     /** Override only name resolution. SDK tryGet normally inspects the Android environment. */
-    private static final class Bench extends HardwareMap implements OutputGuard.Check {
+    static final class Bench extends HardwareMap implements OutputGuard.Check {
         final Map<String, HardwareDevice> devices = new HashMap<>();
         final EnumMap<Role, Wire> wires = new EnumMap<>(Role.class);
         final DcMotorController drive = proxy(DcMotorController.class, UNUSED);
@@ -125,8 +126,9 @@ public final class HubContract {
 
         Bench() { this(false); }
 
-        Bench(boolean manual) {
-            super(null, null);
+        Bench(boolean manual) { this(manual,null); }
+        Bench(boolean manual,android.content.Context context) {
+            super(context, null);
             this.manual = manual;
             motor(Role.FL, "frontLeft", drive, 0);
             motor(Role.FR, manual ? "AmirRight" : "frontRight", drive, 1);

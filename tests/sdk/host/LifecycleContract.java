@@ -1,0 +1,248 @@
+package tests.sdk;
+
+import android.content.ContextWrapper;
+import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
+import com.qualcomm.robotcore.eventloop.opmode.LifecycleFlags;
+import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
+import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
+import com.qualcomm.robotcore.hardware.Gamepad;
+import java.io.File;
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import org.firstinspires.ftc.robotcore.external.Telemetry;
+import org.firstinspires.ftc.robotcore.internal.network.NetworkConnectionHandler;
+import org.firstinspires.ftc.teamcode.config.Profile.Role;
+import org.firstinspires.ftc.teamcode.core.Diagnostics;
+import org.firstinspires.ftc.teamcode.core.Recorder;
+import org.firstinspires.ftc.teamcode.opmode.*;
+import tests.sdk.HubContract.Bench;
+import tests.sdk.HubContract.Wire;
+
+/**
+ * Real, precompiled TeamCode and FTC 12 LinearOpMode/Gamepad. Android process counter
+ * and network indicator are test doubles on this JVM only. No live hardware or SDK services.
+ */
+public final class LifecycleContract {
+    private static int checks,executions,journals;
+    private static void check(boolean valid,String message) {
+        checks++;
+        if (!valid) throw new AssertionError(message);
+    }
+    private static final List<Class<? extends LinearOpMode>> MENU=Arrays.asList(
+        Inspect.class,IntakeCheck.class,FeederCheck.class,ShooterCheck.class,VisionCheck.class,
+        BallCheck.class,ColorCheck.class,TagCheck.class,AutoCheck.class,DryRun.class,
+        Driver.class,MatchAuto.class,PracticeDrive.class,PracticeManual.class,PracticeDuo.class);
+    private enum Trial { CANCEL_INIT, IDLE, STOP_DURING_WRITE, LOST_RADIO, LOST_PAD, VETO, FAIL_WRITE,
+        MISSING_CAMERA, LATE_INIT, ZERO_FAILED }
+    private static final class Storage extends ContextWrapper {
+        final File folder;
+        Storage(File folder) { super(null); this.folder=folder; }
+        @Override public File getExternalFilesDir(String type) { return folder; }
+    }
+
+    private static final class Script implements InvocationHandler {
+        final Trial trial;
+        final LinearOpMode mode;
+        final Gamepad one=new Gamepad(),two=new Gamepad();
+        final String name;
+        final boolean diagnostic,duo;
+        final NetworkConnectionHandler radio=NetworkConnectionHandler.getInstance();
+        final Path folder;
+        final Bench bench;
+        final StringBuilder screen=new StringBuilder();
+        int init,active,powered;
+        boolean interrupted;
+        String last="",reason="";
+        Script(Class<? extends LinearOpMode> type,Trial trial,Path root) throws ReflectiveOperationException {
+            this.trial=trial;
+            mode=type.getConstructor().newInstance();
+            name=type.getSimpleName();
+            TeleOp annotation=type.getAnnotation(TeleOp.class);
+            diagnostic=annotation!=null && annotation.group().equals("Diagnostics");
+            duo=type==PracticeDuo.class;
+            check(annotation!=null || type.getAnnotation(Autonomous.class)!=null,"no menu entry "+type);
+            folder=root.resolve(name+"-"+trial);
+            one.setGamepadId(1); two.setGamepadId(2);
+            radio.simulateConnection(true);
+            bench=new Bench(true,new Storage(folder.toFile()));
+            for (Wire wire:bench.wires.values()) wire.onPower=()->power(wire);
+            mode.gamepad1=one; mode.gamepad2=two; mode.hardwareMap=bench;
+            mode.telemetry=(Telemetry)Proxy.newProxyInstance(Telemetry.class.getClassLoader(),
+                    new Class<?>[]{Telemetry.class},this);
+        }
+
+        private void power(Wire w) {
+            if (w.command==0) {
+                if (trial==Trial.ZERO_FAILED && interrupted && w.role==Role.FL)
+                    throw new IllegalStateException("simulated zero failure");
+                return;
+            }
+            check(mode.isStarted() && !mode.isStopRequested() && !diagnostic,"power outside run "+name);
+            check(trial!=Trial.IDLE && trial!=Trial.CANCEL_INIT && !interrupted,"unexpected motion "+name);
+            check(w.role==Role.FL && w.command>0 && w.command<=1,"unexpected first motion "+w.role+" "+w.command);
+            powered++;
+            interrupted=true;
+            switch(trial) {
+                case STOP_DURING_WRITE: case MISSING_CAMERA: LifecycleFlags.stop(mode); break;
+                case ZERO_FAILED: radio.simulateConnection(false); break;
+                case LOST_RADIO: radio.simulateConnection(false); break;
+                case LOST_PAD: two.setGamepadId(Gamepad.ID_UNASSOCIATED); break;
+                case VETO: two.b=true; break;
+                case FAIL_WRITE: throw new IllegalStateException("simulated bus failure");
+                default: throw new AssertionError(trial);
+            }
+        }
+
+        @Override public Object invoke(Object proxy,java.lang.reflect.Method method,Object[] args) {
+            switch(method.getName()) {
+                case "setMsTransmissionInterval": return null;
+                case "addData":
+                    screen.append(args[0]).append(' ');
+                    if (args.length==3) screen.append(String.format(Locale.US,(String)args[1],(Object[])args[2]));
+                    else screen.append(args[1]);
+                    screen.append('\n');
+                    return null;
+                case "addLine":
+                    if (args!=null && args.length!=0) screen.append(args[0]).append('\n');
+                    return null;
+                case "update":
+                    last=screen.toString();
+                    screen.setLength(0);
+                    check(!last.isEmpty(),"empty screen "+name);
+                    if (mode.isStarted()) during(); else before();
+                    return true;
+                default: throw new AssertionError("unhandled telemetry "+method);
+            }
+        }
+        private void before() {
+            check(++init<=4 && bench.writes()==0,"INIT writes or stuck "+name);
+            if (trial==Trial.CANCEL_INIT) {
+                LifecycleFlags.stop(mode);
+                return;
+            }
+            if (duo && trial!=Trial.IDLE) {
+                if (trial==Trial.MISSING_CAMERA && init<=2) {
+                    one.dpad_right=init==1;
+                    return;
+                }
+                if (init==(trial==Trial.MISSING_CAMERA?3:1)) {
+                    check(last.contains("GP1_X_LOCK"),last);
+                    one.x=true;
+                    return;
+                }
+                check(last.contains("LOCKED"),last);
+                if (trial==Trial.MISSING_CAMERA) check(last.contains("CAMERA_UNAVAILABLE"),last);
+                one.x=false;
+            }
+            LifecycleFlags.start(mode);
+            if (trial==Trial.LATE_INIT) {
+                // INIT telemetry overlaps START by longer than the live maximum tick duration.
+                try { Thread.sleep(155); }
+                catch (InterruptedException interrupted) { throw new AssertionError(interrupted); }
+            }
+        }
+        private void during() {
+            check(++active<=10,"missing stop "+name+" "+last);
+            if (trial==Trial.IDLE) {
+                if (name.equals("ColorCheck") || name.equals("TagCheck") || name.equals("BallCheck")
+                        || name.equals("VisionCheck")) {
+                    if (active==1) { one.a=true; return; }
+                    String expected=name.equals("BallCheck")?"Missing limelight":name.equals("VisionCheck")?
+                            "Check camera name":"Check limelight";
+                    check(last.contains(expected),"missing camera "+last);
+                }
+                LifecycleFlags.stop(mode);
+                return;
+            }
+            if (trial==Trial.LATE_INIT) {
+                check(last.contains("DEADLINE_OR_GAP") && bench.writes()==0,"late INIT "+last);
+                LifecycleFlags.stop(mode);
+                return;
+            }
+            if (interrupted || mode.isStopRequested()) {
+                reason=last;
+                LifecycleFlags.stop(mode);
+                return;
+            }
+            if (duo) {
+                if (active==1) { check(last.contains("BOTH_PRESS_A"),last); one.a=two.a=true; }
+                if (active==2) { one.a=two.a=false; }
+                if (active==3) { check(last.contains("CONTROL"),last); one.right_bumper=true; }
+                if (active==4) one.left_stick_y=-1;
+            } else if (mode instanceof PracticeManual) {
+                if (active==1) one.a=true;
+                if (active==2) one.a=false;
+                if (active==3) one.left_stick_y=-1;
+            } else {
+                if (active==1) one.right_bumper=true;
+                if (active==2) one.left_stick_y=-1;
+            }
+        }
+        void execute() throws Exception {
+            mode.runOpMode();
+            check(mode.isStopRequested() && init>0,name+" returned unexpectedly "+last);
+            check(bench.wire(Role.GATE).writes.isEmpty(),name+" unsolicited servo");
+            bench.stopped();
+            if (trial==Trial.CANCEL_INIT || diagnostic || mode instanceof Driver || mode instanceof MatchAuto
+                    || (duo && trial==Trial.IDLE)) check(bench.writes()==0,"passive writes "+name);
+            boolean motion=trial!=Trial.IDLE && trial!=Trial.CANCEL_INIT && trial!=Trial.LATE_INIT;
+            check(powered==(motion?1:0),"expected one interrupted wheel write "+name+" "+last);
+            if (trial==Trial.VETO) check(reason.contains("RELEASE_THEN_A") || reason.contains("CANCEL_BOTH"),reason);
+            if (trial==Trial.FAIL_WRITE) check(reason.contains("WRITE_IllegalStateException"),reason);
+            if (trial==Trial.ZERO_FAILED) check(reason.contains("ZERO_FAILED_FL"),reason);
+            if (motion && (trial==Trial.LOST_PAD || trial==Trial.LOST_RADIO))
+                check(reason.contains("STALE_OR_STOP"),"no interlock "+reason);
+            boolean logged=trial!=Trial.CANCEL_INIT && (mode instanceof MatchAuto || mode instanceof Driver
+                    || (duo && trial!=Trial.IDLE));
+            if (logged) verifyLog();
+            else check(!Files.exists(folder),"unexpected recorder "+name);
+            radio.simulateConnection(false);
+            executions++;
+        }
+        private void verifyLog() throws Exception {
+            long until=System.nanoTime()+3_000_000_000L;
+            do {
+                File[] files=folder.resolve("temirobot").toFile().listFiles();
+                if (files!=null && files.length==1 && files[0].length()>0) {
+                    String text=new String(Files.readAllBytes(files[0].toPath()),StandardCharsets.UTF_8);
+                    if (text.contains(",CLOSED,") && text.endsWith("\n")) {
+                        String[] rows=text.trim().split("\r?\n");
+                        check(rows[0].equals(Recorder.HEADER+Diagnostics.COLUMNS),"header");
+                        String[] terminal=rows[rows.length-1].split(",",-1);
+                        check(terminal.length==54 && terminal[4].equals("CLOSED") && terminal[32].isEmpty()
+                            && terminal[35].equals("off") && (trial==Trial.ZERO_FAILED?
+                            Integer.parseInt(terminal[37])>0:terminal[37].equals("0")) && terminal[38].equals("0"),
+                                "terminal "+Arrays.toString(terminal));
+                        check(!terminal[39].isEmpty() && terminal[47].isEmpty(),"host process sample");
+                        journals++;
+                        return;
+                    }
+                }
+                Thread.sleep(10);
+            } while (System.nanoTime()<until);
+            throw new AssertionError("missing log "+folder+" "+last);
+        }
+    }
+
+    public static void main(String[] args) throws Exception {
+        Path root=Paths.get(args[0]);
+        for (Class<? extends LinearOpMode> mode:MENU) {
+            for (Trial trial:new Trial[]{Trial.CANCEL_INIT,Trial.IDLE}) new Script(mode,trial,root).execute();
+        }
+        for (Trial trial:new Trial[]{Trial.STOP_DURING_WRITE,Trial.LOST_RADIO,Trial.FAIL_WRITE,Trial.LATE_INIT}) {
+            new Script(PracticeDrive.class,trial,root).execute();
+            new Script(PracticeManual.class,trial,root).execute();
+        }
+        for (Trial trial:new Trial[]{Trial.STOP_DURING_WRITE,Trial.LOST_RADIO,Trial.LOST_PAD,Trial.VETO,Trial.FAIL_WRITE,
+                                      Trial.MISSING_CAMERA,Trial.LATE_INIT,Trial.ZERO_FAILED})
+            new Script(PracticeDuo.class,trial,root).execute();
+        System.out.println("Lifecycle PASS modes="+MENU.size()+" runs="+executions+" logs="+journals+" checks="+checks);
+    }
+}

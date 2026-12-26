@@ -23,10 +23,10 @@ TESTS=["tests.CoreTest","tests.NamedDriveTest","tests.ManualTest","tests.MatchTe
        "org.firstinspires.ftc.teamcode.vision.VisionTest","org.firstinspires.ftc.teamcode.vision.LimelightBallsTest"]
 
 
-def run(*args, cwd=ROOT):
+def run(*args, cwd=ROOT, timeout=None):
     cmd=[str(x) for x in args]
     print("$",shlex.join(cmd),flush=True)
-    result=sp.run(cmd,cwd=cwd,stdout=sys.stdout,stderr=sys.stdout)
+    result=sp.run(cmd,cwd=cwd,stdout=sys.stdout,stderr=sys.stdout,timeout=timeout)
     print("exit",result.returncode,flush=True)
     result.check_returncode()
 
@@ -123,6 +123,26 @@ def sdk(out):
     print("TeamCode files",len(main),"SDK test classes",len(tests))
     run("java","-ea","-cp",str(out)+os.pathsep+cp,"org.junit.runner.JUnitCore",
         "org.firstinspires.ftc.teamcode.SdkContractTest","org.firstinspires.ftc.teamcode.camera.TagAdapterTest")
+    # Compile the OpModes and API contracts above against unmodified FTC and Android classes.
+    # Only this extra host process replaces the radio status and a native CPU-counter call.
+    host=out/"host"
+    host.mkdir()
+    actual=str(out)+os.pathsep+cp
+    run(*JAVAC,"-cp",actual,"-d",host,*sorted((ROOT/"tests/sdk/host").glob("*.java")))
+    run("java","-ea","-Xmx96m","-XX:ActiveProcessorCount=2","-cp",str(host)+os.pathsep+actual,
+        "tests.sdk.LifecycleContract",host/"journals",timeout=90)
+    from experiments import read_robot
+    traces=sorted((host/"journals").glob("*/temirobot/*.csv"))
+    if len(traces)!=10:
+        raise ValueError("Incomplete OpMode recordings")
+    for path in traces:
+        rows=read_robot([path])
+        if len(rows)!=1:
+            raise ValueError("Wrong OpMode recording count")
+        row=next(iter(rows.values()))
+        if row["state"]!="CLOSED" or (int(row["zero_failures"])>0)!=("ZERO_FAILED" in path.parent.parent.name):
+            raise ValueError("Missing STOP state "+path.name)
+    print("Lifecycle CSV PASS",len(traces))
 
 
 def python_tests():
@@ -196,6 +216,7 @@ def apk_info():
             if f"Lorg/firstinspires/ftc/teamcode/opmode/{name};".encode() not in dex:
                 raise ValueError("Missing "+name)
         for name in ["Ltests/Fixture;","Ltests/Rig;","Ltests/IntegratedMatch;","Ltests/sim/","Lcom/sun/net/httpserver/",
+                     "TEMIROBOT_MOCK_RADIO_OUTSIDE_APK","Ltests/sdk/","Lcom/qualcomm/robotcore/eventloop/opmode/LifecycleFlags;",
                      "Lorg/firstinspires/myamircode/teamcode/MyAmirAuto;"]:
             if name.encode() in dex:
                 raise ValueError("Unexpected "+name)
@@ -289,6 +310,7 @@ def main():
                             "Season stream","SeasonVision PASS","TagBench PASS","Tag pixels","SeasonVisionTest PASS","FieldEval PASS",
                             "DuoTest PASS","RecorderTest","InventoryProofTest","NavigationTest","NavigationBench",
                             "Durability PASS","DiagnosticsTest PASS","us=n/","wall_s=","WheelAgreementTest","StrategyTest","FieldTest","MatchSuite",
+                            "Lifecycle PASS","Lifecycle CSV PASS",
                             "PASS BIOBUZZ","RulesTest","SeasonOracle PASS","Black9 PASS","Ran ","SOURCE ZIP")):
                         print(" ",row)
     return result
