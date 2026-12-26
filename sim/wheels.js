@@ -2,7 +2,8 @@
 (() => {
   'use strict';
   const T=window.Temi;
-  const wheels=['FL','FR','BL','BR'],signs=[-1,1,1,-1];
+  const wheels=['FL','FR','BL','BR'];
+  const signs=wheels.map(r=>T.namedProfile.pins.find(p=>p[0]===r)[4]);
   const fields='start end dir sign delta total'.split(' ');
   const prefix='version,source,run,event,seq,start_ms,stop_ms,readings,gap_ms,span_ms,';
   const header=prefix+fields.flatMap(x=>wheels.map(w=>w.toLowerCase()+'_'+x)).join(',');

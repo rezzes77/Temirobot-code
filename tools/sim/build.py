@@ -52,6 +52,7 @@ def build_jar(classes, destination):
     require({"examples.js", "season.js", "navigation.js", "study.js", "validity.js", "demo.js", "crew.js",
              "crew.css", "crew-demo.js", "boot.js", "practice.js", "practice.css", "score.css", "score.js", "scoring.js",
              "observations.js","trace.js","optics.js","optics.css","survey.js","stand.js",
+             "profile.js","config.js","wiring.js","wiring.css",
              "mount.js","fixture.js","mount.css","wheels.js","counter.js","counter.css"} <= assets, "missing assets")
     demonstrations(check=True)
     crew_examples(classes, check=True)

@@ -1,0 +1,38 @@
+#wiring .actions a.link { display:inline-flex; align-items:center; gap:5px }
+#cfg-source { margin-left:auto; color:var(--sub); font-size:14px }
+.cfg-content { display:grid; grid-template-columns:minmax(0,1.18fr) minmax(0,1fr); gap:var(--gap); align-items:start }
+.cfg-groups { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); border-block:1px solid var(--line); padding:15px 0; gap:12px }
+.cfg-groups strong,.cfg-groups span { display:block; overflow-wrap:anywhere }
+.cfg-groups span { color:var(--teal); font-size:14px }
+.cfg-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.16fr) 72px; align-items:center; gap:12px; padding:12px 0; border-top:1px solid var(--line) }
+.cfg-row:last-child { padding-bottom:0 }
+.cfg-name,.cfg-kind { display:flex; flex-direction:column; align-items:start; gap:3px; overflow-wrap:anywhere }
+.cfg-name b,.cfg-kind strong { font-size:14px; font-weight:600 }
+.cfg-row code { font:13px/1.5 var(--mono); color:var(--sub) }
+.cfg-kind { font-size:13px; color:var(--sub) }
+.cfg-sign { justify-self:end }
+.flagged .cfg-kind strong,.cfg-groups .flagged span,.cfg-warning h3 { color:var(--danger) }
+#wiring ol,#wiring ul { margin:0; padding-left:19px; display:grid; gap:10px; line-height:1.55; overflow-wrap:anywhere }
+.cfg-hub .row { justify-content:space-between; gap:4px }
+.cfg-hub .row span { font-size:13px; color:var(--sub) }
+.cfg-bank>strong { font-size:13px; font-weight:580; color:var(--sub) }
+.cfg-sockets { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:5px; margin-top:5px }
+.cfg-port { display:flex; flex-direction:column; align-items:center; gap:5px; padding:7px 0; border-top:3px solid var(--line); color:var(--sub); background:var(--paper); font:12px/1.4 var(--mono); text-align:center }
+.cfg-port b { font-weight:660; font-size:13px; overflow-wrap:anywhere }
+.cfg-port.assigned { color:var(--teal); border-color:var(--teal); background:#e6f3ef }
+.cfg-port.problem { color:var(--danger); border-color:var(--danger); background:#fbebed }
+@media(max-width:980px) {
+  .cfg-content { grid-template-columns:minmax(0,1fr) }
+  .cfg-content>.stack { grid-row:1 }
+  .cfg-groups { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  #cfg-source { width:100% }
+}
+@media(max-width:490px) {
+  .cfg-row { grid-template-columns:minmax(0,1fr) minmax(0,1.1fr); align-items:start; gap:3px 12px }
+  .cfg-sign { justify-self:start; grid-column:1 }
+  .cfg-sign:empty { display:none }
+  .cfg-kind { grid-row:1/3; grid-column:2 }
+  .cfg-sockets { gap:3px }
+  .cfg-port b { font-size:11px }
+  .cfg-bank:last-child .cfg-sockets { grid-template-columns:repeat(3,minmax(0,1fr)); grid-auto-flow:row }
+}

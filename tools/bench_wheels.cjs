@@ -2,6 +2,7 @@
 'use strict';
 const fs=require('node:fs');
 const {survey}=require('./vision/trace_report.cjs');
+require('../sim/profile.js');
 require('../sim/wheels.js');
 const {wheels}=window.Temi;
 const read=file=>{

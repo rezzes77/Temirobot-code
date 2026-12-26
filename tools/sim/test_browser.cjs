@@ -262,6 +262,34 @@ exercise(async({page,temp,base,file,root})=>{
   await click('#wh-demo');await has('#wh-verdict',/Учебный/);
   await tab('log');
   console.log('WheelCheck PASS import and merge, reference edits, crossed encoder, held-out validation and CLI parity');
+  await click('#to-wiring');await shown('#cfg-pin-GATE');
+  assert.equal(await at('#cfg-download').isEnabled(),false);
+  await click('#cfg-demo');await has('#cfg-pin-FR',/AmirRight/);
+  await has('#cfg-pin-INTAKE',/Core Hex/);assert.equal(await at('.cfg-hub').count(),2);
+  await click('#cfg-fault');await has('#cfg-issues',/AmirRight, и frontRight/);
+  assert.equal(await at('.cfg-port.problem').filter({hasText:'!FR'}).count(),2);
+  await has('#cfg-pin-GATE',/Непрерывное вращение/);
+  const cfg='<?xml version="1.0" encoding="utf-8" standalone="yes"?>\n'+
+    '<Robot type="FirstInspires-FTC"><!-- Test only --><LynxUsbDevice name="Private" serialNumber="secret-example" parentModuleAddress="173">'+
+    '<LynxModule name="Private Hub" port="173"><Motor name="frontRight" port="0"/><Servo name="servo" port="0"/>'+
+    '<LynxEmbeddedIMU name="imu" port="0" bus="0"/></LynxModule></LynxUsbDevice>'+
+    '<EthernetDevice name="limelight" ipAddress="172.29.11.1" serialNumber="second-example"/></Robot>';
+  const sendXml=async raw=>at('#cfg-input').setInputFiles(asset('test.xml',raw,'application/xml'));
+  await sendXml(cfg);await changed('cfg-source','Файл команды');
+  await has('#cfg-pin-FR',/frontRight/);await has('#cfg-pin-LL',/Ethernet/);
+  assert.equal(await at('.cfg-port.assigned').count(),2);
+  const txt=await download('#cfg-download','hardware-check.txt');
+  assert.match(txt,/H1 · M0/);assert.match(txt,/frontRight/);assert.match(txt,/H1 · S0/);
+  for(const visible of [txt,await text('#wiring')]) assert.doesNotMatch(visible,/Private|secret-example|second-example|172\.29\.11/);
+  for(const broken of ['<OTHER/>','<Robot><broken>','<!DOCTYPE Robot><Robot/>',
+    '<?xml-stylesheet type="text/xsl"?><Robot/>','<Robot type="bad"/>',' '.repeat(131073)]) {
+    await click('#cfg-demo');await gone('#cfg-error');await sendXml(broken);await shown('#cfg-error');
+    assert.equal(await at('#cfg-download').isEnabled(),false);
+    assert.equal(await at('.cfg-hub').count(),0);
+  }
+  await click('#cfg-demo');await click('#cfg-clear');await has('#cfg-source',/Только имена/);
+  await click('#wiring a');await shown('#log-summary');
+  console.log('FTC XML checklist PASS import, name/alias conflict, passive port map, rejected files and anonymous TXT');
   await has('#log-summary',/86/);await has('#log-info',/Синтетический/);
   await at('#log-file').setInputFiles(path.join(demo,'duo.csv'));
   await changed('log-info','Локальный файл');await click('#log-filter');
@@ -584,6 +612,8 @@ exercise(async({page,temp,base,file,root})=>{
         await click('#sc-example');await click('#dialog .primary');
       }
       if(key==='log') {
+        await click('#to-wiring');await click('#cfg-demo');await sheet();
+        await click('#cfg-fault');await sheet();await click('#wiring a');await shown('#to-optics');
         await click('#to-optics');await shown('#eye-view');await click('#eye-stand');await sheet();
         await click('#eye-mount');await shown('#mt-plot');await sheet();
         await click('#mt-new');await shown('#mt-edit');await sheet();
@@ -599,7 +629,7 @@ exercise(async({page,temp,base,file,root})=>{
       }
     }
   }
-  console.log('112 layout checks PASS, plus 8 changed score cards');
+  console.log('128 layout checks PASS, plus 8 changed score cards');
   await page.goto(file);
   await verifyGame();await has('#connection',/Офлайн/);
   await click('#inspect-lens');await has('#dialog-body',/ID 34/);await click('#dialog-close');

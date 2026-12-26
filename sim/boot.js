@@ -7,6 +7,7 @@
   sectionNames.optics='Limelight';
   sectionNames.mount='Крепление Limelight';
   sectionNames.wheels='Энкодеры колёс';
+  sectionNames.wiring='Карта подключений';
   sectionNames.score='Пересчёт очков';
   let page;
   function menu(isOpen) {
@@ -25,7 +26,7 @@
     page=id;
     for(const el of $$('.view')) el.hidden=el.id!==id;
     for(const a of $$('#pages a')) {
-      if(a.hash==='#'+(['practice','optics','mount'].includes(id)?'log':id==='score'?'season':id==='wheels'?'navigation':id)) a.setAttribute('aria-current','page');
+      if(a.hash==='#'+(['practice','optics','mount','wiring'].includes(id)?'log':id==='score'?'season':id==='wheels'?'navigation':id)) a.setAttribute('aria-current','page');
       else a.removeAttribute('aria-current');
     }
     document.title=sectionNames[id]+' · Temirobot BIOBUZZ';

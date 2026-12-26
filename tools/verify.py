@@ -122,6 +122,10 @@ def sdk(out,experiment=None):
     run(*JAVAC,"-cp",cp,"-d",out,*main,*tests,ROOT/"tests/mechanisms/Fixture.java",*contracts)
     if contracts and not experiment:
         run("java","-ea","-cp",str(out)+os.pathsep+cp,"tests.sdk.HubContract")
+        reference=out/"names-oracle.txt"
+        run("java","-ea","-Xmx48m","-cp",str(out)+os.pathsep+cp,"tests.sdk.ProfileManifest",reference)
+        if shutil.which("node"):
+            run("node","--max-old-space-size=64","tools/sim/test_config.cjs",reference)
         run("java","-ea","-Xms24m","-Xmx48m","-XX:+UseSerialGC","-XX:ActiveProcessorCount=2",
             "-cp",str(out)+os.pathsep+cp,"tests.sdk.InputCost")
         run("java","-ea","-cp",str(out)+os.pathsep+cp,
