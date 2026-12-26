@@ -45,7 +45,7 @@ def compile_core(out):
 def jvm(out):
     compile_core(out)
     tests=TESTS.copy()
-    tests.extend(["tests.InventoryProofTest","tests.DuoTest","tests.BoundaryTest","tests.RecorderTest","tests.DiagnosticsTest",
+    tests.extend(["tests.InventoryProofTest","tests.DuoTest","tests.DuoRehearsalTest","tests.BoundaryTest","tests.RecorderTest","tests.DiagnosticsTest",
                   "tests.NavigationTest","tests.NavigationBench",
                   "tests.WheelAgreementTest","tests.StrategyTest","tests.sim.FieldTest","tests.sim.MatchSuite",
                   "tests.sim.CrewLabTest","tests.VisionFlowTest","tests.SeasonVisionTest","tests.StreamMetricsTest",
@@ -217,7 +217,7 @@ def apk_info():
             raise ValueError("Damaged APK")
         dex=b"".join(a.read(n) for n in a.namelist() if n.endswith(".dex"))
         for name in ["Driver","MatchAuto","Inspect","DryRun","PortCheck","PracticeDrive","PracticeManual","PracticeDuo",
-                     "IntakeCheck","FeederCheck","ShooterCheck","VisionCheck","BallCheck","ColorCheck","TagCheck","AutoCheck"]:
+                     "IntakeCheck","FeederCheck","ShooterCheck","VisionCheck","BallCheck","ColorCheck","TagCheck","AutoCheck","DuoCheck"]:
             if f"Lorg/firstinspires/ftc/teamcode/opmode/{name};".encode() not in dex:
                 raise ValueError("Missing "+name)
         for name in ["Ltests/Fixture;","Ltests/Rig;","Ltests/IntegratedMatch;","Ltests/sim/","Lcom/sun/net/httpserver/",
@@ -313,7 +313,7 @@ def main():
                             "MechanismsTest PASS","VisionTest PASS","VisionFlowTest PASS","HubContract PASS",
                             "LimelightBallsTest PASS","LLPacketTest PASS","SeasonPacketTest PASS",
                             "Season stream","BlueCarpet PASS","Carpet stream","SeasonVision PASS","TagBench PASS","Tag pixels","SeasonVisionTest PASS","StreamMetricsTest PASS","FieldEval PASS",
-                            "DuoTest PASS","BoundaryTest PASS","CrewLabTest PASS","RecorderTest","InventoryProofTest","NavigationTest","NavigationBench",
+                            "DuoTest PASS","DuoRehearsalTest PASS","BoundaryTest PASS","CrewLabTest PASS","RecorderTest","InventoryProofTest","NavigationTest","NavigationBench",
                             "DurationLog PASS","Durability PASS","DiagnosticsTest PASS","us=n/","wall_s=","WheelAgreementTest","StrategyTest","FieldTest","MatchSuite",
                             "Lifecycle PASS","Lifecycle CSV PASS","Model comparison PASS","Duo lessons PASS",
                             "Duo offline lessons PASS","Board input contracts PASS","Simulator JAR PASS","Paired smoke PASS",

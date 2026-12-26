@@ -37,10 +37,10 @@ public final class LifecycleContract {
     }
     private static final List<Class<? extends LinearOpMode>> MENU=Arrays.asList(
         Inspect.class,IntakeCheck.class,FeederCheck.class,ShooterCheck.class,VisionCheck.class,
-        BallCheck.class,ColorCheck.class,TagCheck.class,AutoCheck.class,DryRun.class,
+        BallCheck.class,ColorCheck.class,TagCheck.class,AutoCheck.class,DuoCheck.class,DryRun.class,
         Driver.class,MatchAuto.class,PracticeDrive.class,PracticeManual.class,PracticeDuo.class);
     private enum Trial { CANCEL_INIT, IDLE, STOP_DURING_WRITE, LOST_RADIO, LOST_PAD, VETO, FAIL_WRITE,
-        MISSING_CAMERA, LATE_INIT, ZERO_FAILED }
+        MISSING_CAMERA, LATE_INIT, ZERO_FAILED, REHEARSAL }
     private static final class Storage extends ContextWrapper {
         final File folder;
         Storage(File folder) { super(null); this.folder=folder; }
@@ -74,6 +74,7 @@ public final class LifecycleContract {
             bench=new Bench(true,new Storage(folder.toFile()));
             for (Wire wire:bench.wires.values()) wire.onPower=()->power(wire);
             mode.gamepad1=one; mode.gamepad2=two; mode.hardwareMap=bench;
+            if (mode instanceof DuoCheck) mode.hardwareMap=null; // zero lookups, even in INIT
             mode.telemetry=(Telemetry)Proxy.newProxyInstance(Telemetry.class.getClassLoader(),
                     new Class<?>[]{Telemetry.class},this);
         }
@@ -127,6 +128,14 @@ public final class LifecycleContract {
                 LifecycleFlags.stop(mode);
                 return;
             }
+            if (trial==Trial.REHEARSAL) {
+                check(last.contains("SIM ONLY"),last);
+                if (init==1) { check(last.contains("GP1_X_LOCK"),last); two.dpad_left=true; return; }
+                if (init==2) { check(last.contains("1 LB drive RT slow"),last); two.dpad_left=false; return; }
+                if (init==3) { one.x=true; return; }
+                check(last.contains("LOCKED"),last);
+                one.x=false;
+            }
             if (duo && trial!=Trial.IDLE) {
                 if (trial==Trial.MISSING_CAMERA && init<=2) {
                     one.dpad_right=init==1;
@@ -150,7 +159,25 @@ public final class LifecycleContract {
         }
         private void during() {
             check(++active<=10,"missing stop "+name+" "+last);
+            if (trial==Trial.REHEARSAL) {
+                check(last.contains("SIM ONLY") && bench.writes()==0,"diagnostic barrier "+last);
+                if (active==1) { check(last.contains("BOTH_PRESS_A"),last); one.a=two.a=true; }
+                if (active==2) one.a=two.a=false;
+                if (active==3) { check(last.contains("CONTROL"),last); one.left_bumper=true; }
+                if (active==4) { one.left_stick_y=-1; one.right_trigger=1; }
+                if (active==5) { check(last.contains("+0.35 -0.35 | 35%"),last); two.b=true; }
+                if (active==6) {
+                    check(last.contains("CANCEL_BOTH") && last.contains("+0.00 +0.00"),last);
+                    two.setGamepadId(Gamepad.ID_UNASSOCIATED);
+                }
+                if (active==7) {
+                    check(last.contains("SIM STOP PAD_CHANGED"),last);
+                    LifecycleFlags.stop(mode);
+                }
+                return;
+            }
             if (trial==Trial.IDLE) {
+                if (mode instanceof DuoCheck) check(last.contains("SIM STOP NO_INIT_LOCK"),last);
                 if (name.equals("ColorCheck") || name.equals("TagCheck") || name.equals("BallCheck")
                         || name.equals("VisionCheck")) {
                     if (active==1) { one.a=true; return; }
@@ -192,7 +219,7 @@ public final class LifecycleContract {
             bench.stopped();
             if (trial==Trial.CANCEL_INIT || diagnostic || mode instanceof Driver || mode instanceof MatchAuto
                     || (duo && trial==Trial.IDLE)) check(bench.writes()==0,"passive writes "+name);
-            boolean motion=trial!=Trial.IDLE && trial!=Trial.CANCEL_INIT && trial!=Trial.LATE_INIT;
+            boolean motion=!diagnostic && trial!=Trial.IDLE && trial!=Trial.CANCEL_INIT && trial!=Trial.LATE_INIT;
             check(powered==(motion?1:0),"expected one interrupted wheel write "+name+" "+last);
             if (trial==Trial.VETO) check(reason.contains("RELEASE_THEN_A") || reason.contains("CANCEL_BOTH"),reason);
             if (trial==Trial.FAIL_WRITE) check(reason.contains("WRITE_IllegalStateException"),reason);
@@ -236,6 +263,7 @@ public final class LifecycleContract {
         for (Class<? extends LinearOpMode> mode:MENU) {
             for (Trial trial:new Trial[]{Trial.CANCEL_INIT,Trial.IDLE}) new Script(mode,trial,root).execute();
         }
+        new Script(DuoCheck.class,Trial.REHEARSAL,root).execute();
         for (Trial trial:new Trial[]{Trial.STOP_DURING_WRITE,Trial.LOST_RADIO,Trial.FAIL_WRITE,Trial.LATE_INIT}) {
             new Script(PracticeDrive.class,trial,root).execute();
             new Script(PracticeManual.class,trial,root).execute();
