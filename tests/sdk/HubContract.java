@@ -367,11 +367,12 @@ public final class HubContract {
             Gamepad g = pad();
             // MyAmircode mixed raw stick X and -Y before the SDK applied its direction flags.
             int[] signs = up ? new int[]{1, -1, 1, -1} : new int[]{1, 1, 1, 1};
-            for (int t = 0; t <= 400; t += 20) {
+            final int release = 660;
+            for (int t = 0; t <= release; t += 20) {
                 b.now = t;
                 // RB held across START, then neutral. Try moving without RB and pressing it off center.
                 // Release everything, press RB centered at 120, move at 140, release RB under load.
-                g.right_bumper = t < 40 || t == 80 || (t >= 120 && t < 400);
+                g.right_bumper = t < 40 || t == 80 || (t >= 120 && t < release);
                 boolean push = t == 20 || t == 60 || t == 80 || t >= 140;
                 g.left_stick_y = up && push ? -1 : 0;
                 g.left_stick_x = !up && push ? 1 : 0;
@@ -381,11 +382,11 @@ public final class HubContract {
                 h.read(t, in, control.driveOnly());
                 guard.apply(control.step(t, in));
                 if (t < 40) check(b.writes() == 0, "RB held through START wrote to SDK");
-                if (t < 140 || t == 400) b.stopped();
+                if (t < 140 || t == release) b.stopped();
                 else for (Role r : b.wires.keySet()) if (r.wheel()) {
                     double power = b.wire(r).command * signs[r.ordinal()];
-                    check(power > 0 && power <= .25, "named power " + r + " at " + t + " = " + power);
-                    if (t == 380) check(power == .25, "full stick never reached cap " + r);
+                    check(power > 0 && power <= 1, "named power " + r + " at " + t + " = " + power);
+                    if (t >= 620) check(power == 1, "full stick never reached cap " + r);
                 }
             }
             guard.stop("END");
@@ -500,6 +501,14 @@ public final class HubContract {
         trial.tick();
         check(b.wire(Role.FL).command > 0 && b.wire(Role.BL).command > 0
                 && b.wire(Role.FR).command < 0 && b.wire(Role.BR).command < 0, "manual stick mix");
+        for (int i = 1; i < 25; i++) trial.tick();
+        check(b.wire(Role.FL).command == 1 && b.wire(Role.BL).command == 1
+                && b.wire(Role.FR).command == -1 && b.wire(Role.BR).command == -1, "manual full drive");
+        g.left_trigger = 1;
+        trial.tick();
+        check(b.wire(Role.FL).command == .35 && b.wire(Role.BL).command == .35
+                && b.wire(Role.FR).command == -.35 && b.wire(Role.BR).command == -.35, "manual slow drive");
+        g.left_trigger = 0;
         g.left_stick_y = 0;
         trial.tick();
         b.stopped();

@@ -16,7 +16,7 @@ REQUIRED=("android/gradlew","android/gradle/wrapper/gradle-wrapper.jar","android
           "android/FtcRobotController/build.gradle","android/TeamCode/build.gradle","README.md",
           "WORKLOG.md","docs/FIRST_PRACTICE.md","docs/PRACTICE_CARD_RU.pdf",
           "tools/verify.sh","tests/core/Rig.java","data/KZAKQ1_2026_47_matches.csv",
-          "docs/BIOBUZZ_PRACTICE.md","docs/T3_DRIVER_RU.pdf","tests/core/IntegratedMatch.java","tests/core/ManualTest.java",
+          "docs/BIOBUZZ_PRACTICE.md","docs/T4_DRIVER_RU.pdf","tests/core/IntegratedMatch.java","tests/core/ManualTest.java",
           "tools/match_view.py")
 TEXT=(".md",".py",".java",".csv",".xml",".gradle",".sh",".properties",".txt")
 

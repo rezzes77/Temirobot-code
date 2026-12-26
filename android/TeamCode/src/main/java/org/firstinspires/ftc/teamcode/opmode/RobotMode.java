@@ -180,7 +180,7 @@ abstract class RobotMode extends LinearOpMode implements Session.Source, OutputG
         telemetry.addData("INIT",mode+" "+p.alliance+" "+p.version);
         if (mode==Mode.MANUAL) {
             String base=hub.ports.driveBlock();
-            telemetry.addData("Drive 25%",base.isEmpty() ? "BY NAME" : base);
+            telemetry.addData(driveLimits(p),base.isEmpty() ? "BY NAME" : base);
             telemetry.addData("Intake",hub.ports.intake() ? "intake" : hub.ports.intakeReason());
             telemetry.addData("Shot",hub.ports.feed() ? "shooterLeft / shooterRight / servo" : hub.ports.feedReason());
             telemetry.addLine("START > release all > A arms drive and intake");
@@ -195,7 +195,8 @@ abstract class RobotMode extends LinearOpMode implements Session.Source, OutputG
             telemetry.addLine("FL frontLeft   FR AmirRight / frontRight");
             telemetry.addLine("BL backLeft    BR backRight");
             telemetry.addLine("START > release all > hold RB/R1 > left stick");
-            telemetry.addLine("25% max. First check with wheels lifted.");
+            telemetry.addLine(driveLimits(p));
+            telemetry.addLine("First check with wheels lifted.");
             telemetry.update();
             return;
         }
@@ -239,12 +240,15 @@ abstract class RobotMode extends LinearOpMode implements Session.Source, OutputG
         i.stop=isStopRequested();
         return i;
     }
+    private static String driveLimits(Profile p) {
+        return "Drive max "+Math.round(100*p.driveLimit)+"% | LT "+Math.round(100*p.driveLimit*p.precision)+"%";
+    }
     private static String speed(double d) { return Double.isFinite(d) ? Long.toString(Math.round(d)) : "?"; }
     private void show(long now,Inputs in, Command c) {
         telemetry.addData("Time left / cutoff (s)","%.1f / %.1f",
                 Math.max(0,hardEnd-now)*.001,Math.max(0,hardEnd-hub.p.stopMarginMs-now)*.001);
         if (mode==Mode.MANUAL) {
-            telemetry.addData("Manual",c.halt ? "STOP "+c.reason : c.reason);
+            telemetry.addData(driveLimits(hub.p),c.halt ? "STOP "+c.reason : c.reason);
             telemetry.addLine("A arm / B cancel | left stick | RB in / LB out");
             if (hub.ports.feed() && !c.halt) {
                 if (!control.manualGateEnabled()) telemetry.addLine("Shot LOCKED. Mentor only: release all > UP closes gate.");
@@ -262,7 +266,7 @@ abstract class RobotMode extends LinearOpMode implements Session.Source, OutputG
             return;
         }
         if (mode==Mode.NAMED) {
-            telemetry.addData("Drive 25%",c.halt?"STOP "+c.reason:c.reason);
+            telemetry.addData(driveLimits(hub.p),c.halt?"STOP "+c.reason:c.reason);
             telemetry.addLine("GP1: center stick, hold RB/R1, then move");
             telemetry.addLine("Release RB to stop. B cancels. LT slow.");
             telemetry.addData("Left / Right","%+.2f / %+.2f",c.wheels[0],c.wheels[1]);

@@ -36,19 +36,23 @@ public final class NamedDriveTest {
     private static void axes() {
         for (int x=-1;x<=1;x++) for (int y=-1;y<=1;y++) {
             Rig r=ready();
-            double scale=.25/Math.max(1,Math.max(Math.abs(x-y),Math.abs(x+y)));
+            double scale=1.0/Math.max(1,Math.max(Math.abs(x-y),Math.abs(x+y)));
             Inputs i=report(true,x,y);
             i.driver.a=i.driver.y=i.driver.x=true;
             // The right stick and the other mechanisms have no authority in this mode.
             i.driver.turn=1;
-            for (int t=60;t<=240;t+=20) r.step(t,i);
-            close(r.power,scale*(x-y),scale*(x+y),scale*(x-y),scale*(x+y),0,0,0,0);
-            ok(r.positions==0 && r.writes==40,"no non-wheel writes");
+            for (int tick=1;tick<=25;tick++) {
+                r.step(40+20*tick,i);
+                double v=scale*.04*tick;
+                close(r.power,v*(x-y),v*(x+y),v*(x-y),v*(x+y),0,0,0,0);
+            }
+            ok(r.positions==0 && r.writes==100,"no non-wheel writes");
             i.driver.lt=1;
-            for (int t=260;t<=440;t+=20) r.step(t,i);
-            for (double v : r.power) ok(Math.abs(v)<=.25*.35,"LT limit");
+            r.step(560,i);
+            double low=.35*scale;
+            close(r.power,low*(x-y),low*(x+y),low*(x-y),low*(x+y),0,0,0,0);
             i.driver.rb=false;
-            ok(r.step(460,i).quiet() && r.off(),"release immediately");
+            ok(r.step(580,i).quiet() && r.off(),"release immediately");
             r.guard.stop("end");
         }
     }
@@ -56,8 +60,11 @@ public final class NamedDriveTest {
         Ports p=mapping();
         for (Mode mode: new Mode[]{Mode.AUTO,Mode.PORT,Mode.TELEOP,Mode.DRY})
             ok(!new Controller(mode,p,Plan.LEAVE_PARK,0).blocked().isEmpty(),"no leakage to "+mode);
-        p.p.driveLimit=.26;
-        ok(!p.driveBlock().isEmpty(),"limit cannot rise");
+        ok(Profile.robot().driveLimit==.25,"match limit unchanged");
+        for (double limit:new double[]{0,-1,1.01,Double.NaN,Double.POSITIVE_INFINITY}) {
+            p.p.driveLimit=limit;
+            ok(!p.driveBlock().isEmpty(),"invalid drive limit "+limit);
+        }
         for (int scenario=0;scenario<7;scenario++) {
             Rig r=ready();
             Inputs i=report(true,0,-1);

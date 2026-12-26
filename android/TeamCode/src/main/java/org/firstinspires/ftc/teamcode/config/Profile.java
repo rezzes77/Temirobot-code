@@ -81,7 +81,8 @@ public final class Profile {
     public static Profile namedManual() { return named(true); }
     private static Profile named(boolean manual) {
         Profile p=new Profile(true,manual);
-        p.version=manual ? "T3-manual" : "T2-drive";
+        p.version=manual ? "T4-manual" : "T4-drive";
+        p.driveLimit=1.0;
         p.layout=Layout.DIFFERENTIAL_4;
         p.pins.get(Role.FL).sign=-1;
         p.pins.get(Role.FR).sign=1;
@@ -107,7 +108,7 @@ public final class Profile {
     }
     public boolean yawLimitOk() { return stillYawRate>0 && stillYawRate<=5; }
     public boolean driveOk() {
-        boolean ready=wheelsByName ? layout==Layout.DIFFERENTIAL_4 && driveLimit<=.25
+        boolean ready=wheelsByName ? layout==Layout.DIFFERENTIAL_4
                 && !fieldRelative && !wheelEncoders && !imuVerified && !cameraEnabled : driveVerified;
         return ready && layout != Layout.UNKNOWN && layout != null && deadband >= .02
             && deadband <= .25 && slewPerSec > 0 && slewPerSec <= 10 && driveLimit > 0

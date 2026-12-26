@@ -52,6 +52,7 @@ public final class ManualTest implements OutputGuard.Check,OutputGuard.Sink,Sess
         in.link=!keys.contains("!"); in.stop=keys.contains("#");
         g.linked=!keys.contains("?"); g.id=keys.contains("2")?2:1;
         g.forward=keys.contains("F")?1:0;
+        g.lt=keys.contains("T")?1:0;
         g.rb=keys.contains("R"); g.lb=keys.contains("L");
         g.x=keys.contains("X"); g.y=keys.contains("Y");
         g.a=keys.contains("A"); g.b=keys.contains("B"); g.up=keys.contains("U");
@@ -69,6 +70,23 @@ public final class ManualTest implements OutputGuard.Check,OutputGuard.Sink,Sess
         ok(prepares==7 && homes==1 && opens==0 && off(),"separate UP closes once");
     }
     void spin() { hold("Y",30); ok(power[5]<0 && power[6]<0,"Y power"); }
+    static void drive() {
+        ManualTest r=new ManualTest();
+        r.step(""); r.step("A"); r.step("");
+        for (int tick=1;tick<=25;tick++) {
+            r.step("F");
+            double v=.04*tick;
+            CoreTest.close(r.power,v,-v,v,-v,0,0,0,0);
+        }
+        r.step("FT");
+        CoreTest.close(r.power,.35,-.35,.35,-.35,0,0,0,0);
+        r.step("F");
+        CoreTest.close(r.power,.39,-.39,.39,-.39,0,0,0,0);
+        r.hold("F",20);
+        r.step("FB");
+        ok(r.off() && r.homes+r.opens==0,"cancel full drive without gate");
+        r.session.close();
+    }
     static void controls() {
         ManualTest r=new ManualTest();
         r.step(""); r.step("A"); r.hold("U",20); r.step("");
@@ -105,6 +123,15 @@ public final class ManualTest implements OutputGuard.Check,OutputGuard.Sink,Sess
         r.session.close();
     }
     static void faults() {
+        for (double invalid:new double[]{1.01,-1.01,Double.NaN,Double.POSITIVE_INFINITY}) {
+            ManualTest trial=new ManualTest();
+            trial.step(""); trial.step("A"); trial.step(""); trial.hold("F",25);
+            Command bad=new Command(trial.now);
+            bad.authorized=true; bad.expiresMs=trial.now+20; bad.wheels[0]=invalid;
+            trial.guard.apply(bad);
+            ok(trial.guard.latched() && trial.off(),"invalid wheel command "+invalid);
+            trial.session.close();
+        }
         for (int i=1;i<=7;i++) {
             ManualTest init=new ManualTest();
             init.vetoPrepare=i;
@@ -161,7 +188,7 @@ public final class ManualTest implements OutputGuard.Check,OutputGuard.Sink,Sess
         r.session.close();
     }
     public static void main(String[] args) {
-        controls(); faults(); limits();
+        drive(); controls(); faults(); limits();
         System.out.println("ManualTest PASS checks="+Rig.checks);
     }
 }
