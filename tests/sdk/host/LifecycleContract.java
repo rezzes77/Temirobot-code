@@ -42,7 +42,8 @@ public final class LifecycleContract {
         BallCheck.class,ColorCheck.class,TagCheck.class,AutoCheck.class,WheelCheck.class,DuoCheck.class,DryRun.class,
         Driver.class,MatchAuto.class,PracticeDrive.class,PracticeManual.class,PracticeDuo.class);
     private enum Trial { CANCEL_INIT, IDLE, STOP_DURING_WRITE, LOST_RADIO, LOST_PAD, VETO, FAIL_WRITE,
-        MISSING_CAMERA, LATE_INIT, ZERO_FAILED, REHEARSAL, VIEW, TRACE, STOP_CAMERA_FAILURE, CADENCE, WHEELS, WHEEL_LOST }
+        MISSING_CAMERA, LATE_INIT, ZERO_FAILED, REHEARSAL, VIEW, TRACE, STOP_CAMERA_FAILURE, CADENCE, WHEELS, WHEEL_LOST,
+        STICK_CENTER, STICK_REVERSE }
     static final class Storage extends ContextWrapper {
         final File folder;
         Storage(File folder) { super(null); this.folder=folder; }
@@ -61,7 +62,8 @@ public final class LifecycleContract {
         final Bench bench;
         final Limelight3A simulatedCamera;
         final StringBuilder screen=new StringBuilder();
-        int init,active,powered;
+        int init,active,powered,zeroMask;
+        Role changeAt=Role.FL;
         long previous,stopAt,zeroAt;
         final long[] intervals=new long[2000];
         boolean interrupted;
@@ -91,6 +93,21 @@ public final class LifecycleContract {
         }
 
         private void power(Wire w) {
+            if (trial==Trial.STICK_CENTER || trial==Trial.STICK_REVERSE) {
+                if (w.command==0) {
+                    if (interrupted && w.role.wheel()) zeroMask|=1<<w.role.ordinal();
+                    if (zeroMask==15) LifecycleFlags.stop(mode);
+                    return;
+                }
+                check(w.role.wheel() && mode.isStarted() && !interrupted,
+                        "stale wheel after stick change in "+name+" at "+changeAt+" then "+w.role);
+                powered++;
+                if (w.role==changeAt) {
+                    interrupted=true;
+                    one.left_stick_y=trial==Trial.STICK_CENTER?0:1;
+                }
+                return;
+            }
             if (w.command==0) {
                 if (trial==Trial.CADENCE && interrupted && w.role==Role.FL && zeroAt==0) zeroAt=System.nanoTime();
                 if (trial==Trial.ZERO_FAILED && interrupted && w.role==Role.FL)
@@ -319,7 +336,9 @@ public final class LifecycleContract {
             if (trial==Trial.CANCEL_INIT || diagnostic || mode instanceof Driver || mode instanceof MatchAuto
                     || (duo && trial==Trial.IDLE)) check(bench.writes()==0,"passive writes "+name);
             boolean motion=!diagnostic && trial!=Trial.IDLE && trial!=Trial.CANCEL_INIT && trial!=Trial.LATE_INIT;
-            if (trial==Trial.CADENCE) {
+            if (trial==Trial.STICK_CENTER || trial==Trial.STICK_REVERSE) {
+                check(interrupted && powered==changeAt.ordinal()+1 && zeroMask==15,"missing wheel cancellation "+name);
+            } else if (trial==Trial.CADENCE) {
                 check(powered==751 && stopAt>0 && zeroAt>=stopAt,"incomplete stop sample "+name);
                 Arrays.sort(intervals,0,750);
                 System.out.printf(Locale.US,"ActivePeriods %s n=750 p50_p95_p99_max_us=%.1f/%.1f/%.1f/%.1f stop_first_zero_us=%.1f%n",
@@ -396,6 +415,15 @@ public final class LifecycleContract {
             System.out.println("LoopCost PASS trials="+executions+" real-time SDK host only");
             return;
         }
+        int stickCases=0;
+        for (Class<? extends LinearOpMode> mode:Arrays.asList(PracticeDrive.class,PracticeManual.class))
+            for (Trial trial:new Trial[]{Trial.STICK_CENTER,Trial.STICK_REVERSE})
+                for (Role r:Role.values()) if (r.wheel()) {
+                    Script test=new Script(mode,trial,root);
+                    test.changeAt=r;
+                    test.execute();stickCases++;
+                }
+        System.out.println("Named stick changes PASS boundaries="+stickCases);
         for (Class<? extends LinearOpMode> mode:MENU) {
             for (Trial trial:new Trial[]{Trial.CANCEL_INIT,Trial.IDLE}) new Script(mode,trial,root).execute();
         }

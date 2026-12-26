@@ -24,6 +24,7 @@ public final class Session implements AutoCloseable {
                 c=controller.step(now,latest);
             }
             guard.apply(c);
+            if (c.driveSuperseded) controller.clearDriveRamp();
             if (c.manualVeto) controller.manualVeto();
             if (guard.latched() && !c.halt) c.stop(guard.reason);
             return c;

@@ -31,7 +31,17 @@ public final class Drive {
         double a = (abs-p.deadband)/(1-p.deadband);
         return Math.copySign(.4*a+.6*a*a*a, v);
     }
-    public void reset() { slow = false; java.util.Arrays.fill(last,0); }
+    /** Live veto for the two-axis named drive. Ignore noise inside the dead zone.
+     * Keep at least one common active axis, with no reversal on any common axis. */
+    public static boolean sameStick(double sampleX,double sampleY,double x,double y,double dead) {
+        if (!(dead>=0 && dead<1 && Math.abs(sampleX)<=1 && Math.abs(sampleY)<=1
+                && Math.abs(x)<=1 && Math.abs(y)<=1)) return false;
+        boolean sharedX=Math.abs(sampleX)>dead && Math.abs(x)>dead;
+        boolean sharedY=Math.abs(sampleY)>dead && Math.abs(y)>dead;
+        return (sharedX || sharedY) && (!sharedX || sampleX*x>0) && (!sharedY || sampleY*y>0);
+    }
+    public void clearRamp() { java.util.Arrays.fill(last,0); }
+    public void reset() { slow = false; clearRamp(); }
     public double[] manual(double forward, double left, double turn, double precision,
                            double heading, long dt, boolean assist) {
         slow = precision >= .55 || (slow && precision > .35);

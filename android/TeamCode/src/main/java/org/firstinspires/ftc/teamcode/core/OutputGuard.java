@@ -18,6 +18,7 @@ public final class OutputGuard {
         boolean allowed(); // fresh DS, STOP, current owner
         long nowMs();
         default boolean permits(Command c) { return true; }
+        default boolean sameStick() { return true; }
         // Duo must supply live revalidation of BOTH gamepads. A default check cannot arm it.
         default boolean permitsDuo(Command c) { return false; }
         default boolean held(Role r) { return true; }
@@ -64,9 +65,19 @@ public final class OutputGuard {
             return false;
         }
         boolean permitted=!waitForRelease && check.permits(c) && (!p.duoByName || check.permitsDuo(c));
+        boolean changed=permitted && p.wheelsByName && !p.duoByName && c.hasWheelPower() && !check.sameStick();
         // Access to a live pad or DS can itself span the deadline. Sample the clock last.
         if (!check.allowed() || !current(c)) { stop(failure); return false; }
-        if (permitted) return true;
+        if (permitted && !changed) return true;
+        if (changed && !p.manualByName) {
+            // In Drive alone RB still authorizes a fresh sample. Discard any partial ramp.
+            if (armed) zero();
+            java.util.Arrays.fill(c.wheels,0);
+            c.driveSuperseded=true;
+            c.authorized=false;
+            c.reason="STICK_CHANGED";
+            return false;
+        }
         if (!p.wheelsByName) { stop(failure); return false; }
         // An input can change between two hardware writes. Cancel this whole vector.
         if (!waitForRelease && armed) zero();

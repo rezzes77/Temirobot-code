@@ -10,6 +10,7 @@ public final class Command {
     public enum Manual { NONE, ARM, HOME, SPIN, OPEN }
     public Manual manual=Manual.NONE;
     public boolean manualVeto, manualDisarm;
+    boolean driveSuperseded;
     public boolean spinning() { return manual==Manual.SPIN || manual==Manual.OPEN; }
     public final long issuedMs;
     public long expiresMs;
@@ -25,9 +26,13 @@ public final class Command {
         mech = new Mechanisms.Output(); jog = 0; bench = null; manual=Manual.NONE;
         return this;
     }
+    public boolean hasWheelPower() {
+        for (double v : wheels) if (v != 0) return true;
+        return false;
+    }
     public boolean quiet() {
-        for (double v : wheels) if (v != 0) return false;
-        return manual==Manual.NONE && jog == 0 && mech.intake == 0 && mech.leftTps == 0 && mech.rightTps == 0 && mech.gate == null;
+        return !hasWheelPower() && manual==Manual.NONE && jog == 0 && mech.intake == 0
+                && mech.leftTps == 0 && mech.rightTps == 0 && mech.gate == null;
     }
     public double demand(Role r) {
         if (r == bench) return jog;

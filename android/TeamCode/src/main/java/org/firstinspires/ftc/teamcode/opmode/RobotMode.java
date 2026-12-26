@@ -9,6 +9,7 @@ import org.firstinspires.ftc.teamcode.config.Profile;
 import org.firstinspires.ftc.teamcode.config.Profile.*;
 import org.firstinspires.ftc.teamcode.core.*;
 import org.firstinspires.ftc.teamcode.core.Controller.Mode;
+import org.firstinspires.ftc.teamcode.drive.Drive;
 import org.firstinspires.ftc.teamcode.hardware.Hub;
 import org.firstinspires.ftc.teamcode.hardware.Pads;
 import org.firstinspires.ftc.teamcode.scoring.Mechanisms;
@@ -52,6 +53,11 @@ abstract class RobotMode extends LinearOpMode implements Session.Source, OutputG
         if (mode==Mode.MANUAL) return Pads.permitManual(gamepad1,c,hub.p.deadband);
         if (mode==Mode.NAMED) return c.quiet() || Pads.permitDrive(gamepad1);
         return mode!=Mode.TELEOP || Pads.permitMatch(gamepad1,c,hub.p.deadband);
+    }
+    @Override public boolean sameStick() {
+        Inputs sample=session==null ? null : session.latest;
+        return sample!=null && Drive.sameStick(sample.driver.strafe,sample.driver.forward,
+                -gamepad1.left_stick_x,-gamepad1.left_stick_y,hub.p.deadband);
     }
     @Override public boolean permitsDuo(Command c) {
         return duo!=null && duo.permits(gamepad1,gamepad2,control.crew(),c);

@@ -5,6 +5,7 @@ import org.firstinspires.ftc.teamcode.config.Profile;
 import org.firstinspires.ftc.teamcode.config.Profile.Plan;
 import org.firstinspires.ftc.teamcode.core.*;
 import org.firstinspires.ftc.teamcode.core.Controller.Mode;
+import org.firstinspires.ftc.teamcode.drive.Drive;
 import static tests.Rig.*;
 import static tests.CoreTest.close;
 
@@ -118,8 +119,51 @@ public final class NamedDriveTest {
         guard.stop("END");
         ok(r.off(),"stopped");
     }
+    private static void stickContinuity() {
+        double[] values={-1,-.101,-.1,-.01,0,.1,.101,.9,1};
+        for (double x:values) for (double y:values) for (double u:values) for (double v:values) {
+            int a=side(x)*side(u),b=side(y)*side(v);
+            ok(Drive.sameStick(x,y,u,v,.1)==(a>=0 && b>=0 && a+b>0),"stick continuity");
+        }
+        for (double bad:new double[]{-1.01,1.01,Double.NaN,Double.POSITIVE_INFINITY,Double.NEGATIVE_INFINITY}) {
+            ok(!Drive.sameStick(bad,1,1,1,.1) && !Drive.sameStick(1,bad,1,1,.1)
+                    && !Drive.sameStick(1,1,bad,1,.1) && !Drive.sameStick(1,1,1,bad,.1)
+                    && !Drive.sameStick(1,1,1,1,bad),"invalid stick reading");
+        }
+        for (int part=0;part<=4;part++) {
+            Ports ports=mapping();
+            Rig r=new Rig(ports,Mode.NAMED,Plan.HOLD);
+            final int cutoff=4*10+part;
+            OutputGuard.Check live=new OutputGuard.Check() {
+                public long nowMs() { return r.clock; }
+                public boolean allowed() { return true; }
+                public boolean sameStick() { return r.clock!=240 || r.writes<cutoff; }
+            };
+            OutputGuard g=new OutputGuard(ports,r,live,false,null,true);
+            r.session=new Session(r,r.control,g);
+            r.step(0,report(false,0,0));
+            r.step(20,report(true,0,0));
+            Inputs input=report(true,1,0);
+            input.driver.lt=.6;
+            for (int t=40;t<240;t+=20) r.step(t,input);
+            close(r.power,.35,.35,.35,.35,0,0,0,0);
+            input.driver.lt=.45; // precision remains engaged across the veto
+            Command c=r.step(240,input);
+            ok(c.quiet() && !c.halt && !c.authorized && c.reason.equals("STICK_CHANGED")
+                    && r.off() && r.writes==cutoff+4 && !g.latched(),"discard partial vector "+part);
+            Inputs reversed=report(true,-1,0);
+            reversed.driver.lt=.45;
+            for (int t=1;t<=11;t++) {
+                r.step(240+20*t,reversed);
+                double w=-Math.min(.35,.04*t);
+                close(r.power,w,w,w,w,0,0,0,0);
+            }
+            r.session.close();
+        }
+    }
+    private static int side(double v) { return v<-.1 ? -1 : v>.1 ? 1 : 0; }
     public static void main(String[] args) {
-        axes(); faults(); midWrite();
+        axes(); faults(); midWrite(); stickContinuity();
         System.out.println("NamedDriveTest PASS checks="+checks);
     }
 }

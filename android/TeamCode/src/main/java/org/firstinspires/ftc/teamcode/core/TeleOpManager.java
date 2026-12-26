@@ -6,6 +6,7 @@ import org.firstinspires.ftc.teamcode.config.Profile;
 import org.firstinspires.ftc.teamcode.core.Command.Manual;
 import org.firstinspires.ftc.teamcode.core.Inputs.Pad;
 import org.firstinspires.ftc.teamcode.core.PracticeControl.Stage;
+import org.firstinspires.ftc.teamcode.drive.Drive;
 import org.firstinspires.ftc.teamcode.intake.Inventory;
 import org.firstinspires.ftc.teamcode.rules.BioBuzz;
 import org.firstinspires.ftc.teamcode.scoring.Mechanisms;
@@ -175,10 +176,7 @@ public final class TeleOpManager {
     }
 
     private boolean stillDriving(Pad d) {
-        // The named mixer uses only the left stick. Ignore sign changes inside its dead zone.
-        boolean x=Math.abs(sampleX)>p.deadband && Math.abs(d.strafe)>p.deadband;
-        boolean y=Math.abs(sampleY)>p.deadband && Math.abs(d.forward)>p.deadband;
-        return (x || y) && (!x || sampleX*d.strafe>0) && (!y || sampleY*d.forward>0);
+        return Drive.sameStick(sampleX,sampleY,d.strafe,d.forward,p.deadband);
     }
 
     /** Called again before each physical write. Never creates a command. */

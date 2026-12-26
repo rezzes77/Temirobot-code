@@ -59,6 +59,7 @@ public final class Controller {
     public int driverId() { return crew==null ? driverId : crew.driver(); }
     public TeleOpManager crew() { return crew; }
     public boolean manualGateEnabled() { return practice!=null && practice.gateEnabled(); }
+    void clearDriveRamp() { drive.clearRamp(); }
     void manualVeto() {
         if (crew!=null) {
             crew.veto();
