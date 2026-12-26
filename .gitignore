@@ -1,0 +1,11 @@
+*.keystore
+*.jks
+**/local.properties
+.gradle/
+.android/
+.verify/
+*.log
+__pycache__/
+*.pyc
+.venv/
+.DS_Store
