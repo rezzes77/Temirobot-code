@@ -20,6 +20,7 @@ abstract class LimelightCheck extends DiagnosticMode {
     private static long now() { return System.nanoTime()/1_000_000L; }
 
     @Override final void handleInput() {
+        if ("STOP_FAILED".equals(status)) return;
         Gamepad g=gamepad1;
         int id=g.getGamepadId();
         if (id<0 || (owner>=0 && id!=owner) || g.b || g.circle || g.start || g.back || g.guide
@@ -49,11 +50,16 @@ abstract class LimelightCheck extends DiagnosticMode {
         released=-1;
         try {
             stream=LimelightManager.sdk(inspectionLimelight(),profile().limelight,mode);
-            if (!running() || !stream.start()) { release(); status="USB / START FAILED"; return; }
+            if (!running() || !stream.start()) {
+                release();
+                if (!"STOP_FAILED".equals(status)) status="USB / START FAILED";
+                return;
+            }
             owner=id;
             status="WAIT_USB";
         } catch (RuntimeException error) {
-            release(); status="Check "+profile().limelight.name+" / "+error.getClass().getSimpleName();
+            release();
+            if (!"STOP_FAILED".equals(status)) status="Check "+profile().limelight.name+" / "+error.getClass().getSimpleName();
         }
     }
 
@@ -64,9 +70,14 @@ abstract class LimelightCheck extends DiagnosticMode {
         if (stream==null) return;
         long t=now();
         telemetry.addData("Actual slot / valid",stream.actualSlot()+" / "+stream.nativeValid(t));
-        telemetry.addData("New results Hz / age ms","%.1f / %d",stream.receiveHz(),stream.age(t));
+        telemetry.addData("New 1s / avg Hz / age ms","%d / %.1f / %d",stream.lastSecond(t),stream.receiveHz(),stream.age(t));
         telemetry.addData("Fresh / repeats / rejects / lost","%d / %d / %d / %d",stream.freshFrames(),
                 stream.repeats(),stream.drops(),stream.interruptions());
+        if (stream.freshFrames()>0) {
+            telemetry.addData("Age p50 / p95 / max gap ms","%d / %d / %d",
+                    stream.ageMedianMs(),stream.ageP95Ms(),stream.worstGapMs(t));
+            telemetry.addData("p95 cl+tl / parse ms","%d / %d",stream.pipelineP95Ms(),stream.parseP95Ms());
+        }
         if (mode==Mode.COLORS) colors(t); else tags(t);
     }
 

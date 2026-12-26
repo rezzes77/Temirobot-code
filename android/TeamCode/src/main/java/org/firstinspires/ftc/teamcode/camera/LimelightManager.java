@@ -3,6 +3,7 @@ package org.firstinspires.ftc.teamcode.camera;
 import com.qualcomm.hardware.limelightvision.LLResult;
 import com.qualcomm.hardware.limelightvision.LLResultTypes;
 import com.qualcomm.hardware.limelightvision.Limelight3A;
+import java.util.Arrays;
 import java.util.List;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.Pose3D;
@@ -15,6 +16,7 @@ import org.firstinspires.ftc.teamcode.vision.AprilTagLocalization.Member;
 import org.firstinspires.ftc.teamcode.vision.ColorDetections;
 import org.firstinspires.ftc.teamcode.vision.FrameGate;
 import org.firstinspires.ftc.teamcode.vision.FrameGate.State;
+import org.firstinspires.ftc.teamcode.vision.StreamMetrics;
 
 /** One owner of a read-only camera stream. Never issues pipeline, motor or servo commands.
  * Reads the latest cached SDK result. No synchronous network requests in the control loop.
@@ -45,12 +47,13 @@ public final class LimelightManager implements AutoCloseable {
     private final FrameGate gate;
     public final Mode mode;
     private final int intervalMs;
-    private long nextRead, lastCall=-1, firstAccepted=-1, lastAccepted=-1;
-    private int frames;
+    private long nextRead, lastCall=-1, lastAccepted=-1;
+    private final StreamMetrics metrics=new StreamMetrics();
     private boolean started,closed,nativeValid;
     private String note="OFF";
     private State state=State.OFFLINE;
     private ColorDetections colors;
+    private double[] priorPacket;
     private Cluster[] clusters;
     private Member[] members;
     private long captured=-1;
@@ -77,12 +80,14 @@ public final class LimelightManager implements AutoCloseable {
             note="WAIT_USB";
             return true;
         } catch (RuntimeException ex) {
-            close(); note="OPEN_FAILED"; return false;
+            close();
+            if (!stopFailed()) note="OPEN_FAILED";
+            return false;
         }
     }
 
     private void clear() {
-        colors=null; members=null; clusters=null; captured=-1; nativeValid=false;
+        colors=null; priorPacket=null; members=null; clusters=null; captured=-1; nativeValid=false;
         tags.invalidate();
     }
     private State invalid(State reason,String why) {
@@ -102,6 +107,7 @@ public final class LimelightManager implements AutoCloseable {
             return state;
         }
         nextRead=now+intervalMs;
+        actualSlot=-1;
         try {
             if (!device.connected()) return fail(State.OFFLINE,"USB");
             LLResult r=device.latest();
@@ -117,59 +123,72 @@ public final class LimelightManager implements AutoCloseable {
                     return fail(State.MALFORMED,"SIGNATURE");
                 seq=(int)packet[1];
             }
-            State seen=gate.check(now,actualSlot,r.getTimestamp(),seq,r.getStaleness(),
-                    r.getCaptureLatency(),r.getTargetingLatency(),r.getParseLatency());
+            double cl=r.getCaptureLatency(),tl=r.getTargetingLatency(),parse=r.getParseLatency();
+            long age=FrameGate.estimateAgeMs(r.getStaleness(),cl,tl,parse);
+            if (age<0) return fail(State.MALFORMED,"MALFORMED");
+            if (age>=config.maxAgeMs || age>now) return fail(State.STALE,"STALE");
+            long at=now-age;
+            boolean valid=r.isValid();
+            ColorDetections frame=null;
+            Member[] next=null;
+            // Validate even during warm-up and cached reads. A bad frame cannot start a stream.
+            if (mode==Mode.COLORS) {
+                frame=ColorDetections.decode(packet,at,config.lens);
+                if (frame==null) return fail(State.MALFORMED,"COLOR_PACKET");
+                if ((frame.flags&3)!=0) return fail(State.MALFORMED,"SCENE_LIMIT");
+            } else {
+                List<LLResultTypes.FiducialResult> raw=r.getFiducialResults();
+                if (raw==null || raw.size()>16 || valid==raw.isEmpty())
+                    return fail(State.MALFORMED,"TAG_PACKET");
+                next=new Member[raw.size()];
+                int ids=0;
+                for (int i=0;i<next.length;i++) {
+                    Member candidate=member(raw.get(i),at);
+                    if (candidate==null || !candidate.valid()) return fail(State.MALFORMED,"ID_FAMILY_OR_POSE");
+                    int bit=1<<(candidate.id-30);
+                    if ((ids&bit)!=0) return fail(State.MALFORMED,"DUPLICATE_ID");
+                    ids|=bit;
+                    next[i]=candidate;
+                }
+            }
+            State seen=gate.checkAge(now,actualSlot,r.getTimestamp(),seq,age);
             if (seen==State.DUPLICATE) {
-                state=seen;
-                // Keep only the original display snapshot, never extend its time or readiness.
+                if (nativeValid!=valid || !(mode==Mode.COLORS ? Arrays.equals(priorPacket,packet) : sameMembers(next)))
+                    return fail(State.MALFORMED,"FRAME_CONFLICT");
+                // Do not refresh the original timestamp, coordinates or stability.
                 if (captured>=0 && !recent(now)) return fail(State.STALE,"EXPIRED");
+                state=seen;
                 return seen;
             }
             if (seen!=State.FRESH && seen!=State.WARMING) return invalid(seen,seen.name());
-            // A malformed frame cannot serve as the first observation after an interruption.
-            // All warming objects are immediately discarded after validation.
-            long at=seen==State.WARMING ? now : gate.captureMs;
-            nativeValid=r.isValid();
+            if (seen==State.WARMING) invalid(seen,seen.name());
+            // SDK 12 returns a distinct 32-value array. Warm-up evidence stays private.
+            priorPacket=packet; members=next; nativeValid=valid;
+            if (seen==State.WARMING) return seen;
             if (mode==Mode.COLORS) {
-                ColorDetections frame=ColorDetections.decode(packet,at,config.lens);
-                if (frame==null) return fail(State.MALFORMED,"COLOR_PACKET");
-                if ((frame.flags&3)!=0) return fail(State.MALFORMED,"SCENE_LIMIT");
-                if (seen==State.WARMING) return invalid(seen,seen.name());
                 colors=frame;
                 note=frame.compact ? "8_VALUES_PREVIEW" : frame.flags!=0 ? "BLUE_UNCERTAIN" :
                     frame.total>frame.visible() ? "TOP_4_ONLY" : frame.total==0 ? "CLEAR" :
                     !nativeValid ? "SDK_V0_PREVIEW" : "COLORS";
             } else {
-                List<LLResultTypes.FiducialResult> raw=r.getFiducialResults();
-                if (raw==null || raw.size()>16 || nativeValid==raw.isEmpty())
-                    return fail(State.MALFORMED,"TAG_PACKET");
-                Member[] next=new Member[raw.size()];
-                for (int i=0;i<next.length;i++) {
-                    next[i]=member(raw.get(i),at);
-                    if (next[i]==null || !next[i].valid()) return fail(State.MALFORMED,"ID_FAMILY_OR_POSE");
-                }
-                if (seen==State.WARMING) {
-                    int ids=0;
-                    for (Member member:next) {
-                        int bit=1<<(member.id-30);
-                        if ((ids&bit)!=0) return fail(State.MALFORMED,"DUPLICATE_ID");
-                        ids|=bit;
-                    }
-                    return invalid(seen,seen.name());
-                }
-                Cluster[] grouped=tags.observe(at,next);
-                if (grouped==null) return fail(State.MALFORMED,"DUPLICATE_ID");
-                members=next; clusters=grouped;
+                clusters=tags.observe(at,next);
+                if (clusters==null) return fail(State.MALFORMED,"DUPLICATE_ID");
                 note=next.length==0 ? "NO_TAG" : "RELATIVE_ONLY";
             }
             captured=at;
-            if (firstAccepted<0) firstAccepted=now;
-            lastAccepted=now; frames++;
+            lastAccepted=now;
+            metrics.accept(now,age,cl+tl,parse);
             state=State.FRESH;
             return state;
         } catch (RuntimeException ex) {
             return fail(State.MALFORMED,"SDK_"+ex.getClass().getSimpleName());
         }
+    }
+
+    private boolean sameMembers(Member[] next) {
+        if (members==null || next==null || members.length!=next.length) return false;
+        for (int i=0;i<next.length;i++) if (!members[i].sameMeasurement(next[i])) return false;
+        return true;
     }
 
     // The SDK reads "pipelineType", whereas some firmware only emits pTYPE.
@@ -220,22 +239,27 @@ public final class LimelightManager implements AutoCloseable {
         return recent(now) && clusters!=null && i>=0 && i<4 ? clusters[i] : null;
     }
     public String note() { return note; }
+    public boolean stopFailed() { return closed && note.equals("STOP_FAILED"); }
     public int actualSlot() { return actualSlot; }
     public int expectedSlot() { return gate.slot; }
     public long age(long now) { return recent(now) ? now-captured : -1; }
-    public int freshFrames() { return frames; }
+    public int freshFrames() { return metrics.frames(); }
     public int interruptions() { return gate.interruptions; }
     public int repeats() { return gate.repeats; }
     public int drops() { return gate.dropped; }
-    public double receiveHz() {
-        return frames<2 || lastAccepted<=firstAccepted ? 0 : (frames-1)*1000.0/(lastAccepted-firstAccepted);
-    }
+    public double receiveHz() { return metrics.meanHz(); }
+    public int lastSecond(long now) { return metrics.lastSecond(now); }
+    public long worstGapMs(long now) { return metrics.worstGapMs(now); }
+    public int ageMedianMs() { return metrics.ageMs(50); }
+    public int ageP95Ms() { return metrics.ageMs(95); }
+    public int pipelineP95Ms() { return metrics.pipelineMs(95); }
+    public int parseP95Ms() { return metrics.parseMs(95); }
     public boolean nativeValid(long now) { return recent(now) && nativeValid; }
 
     @Override public void close() {
         if (closed) return;
         closed=true;
-        clear(); note="OFF"; state=State.OFFLINE;
+        clear(); actualSlot=-1; note="OFF"; state=State.OFFLINE;
         if (started) {
             try { device.stop(); }
             catch (RuntimeException e) { note="STOP_FAILED"; }

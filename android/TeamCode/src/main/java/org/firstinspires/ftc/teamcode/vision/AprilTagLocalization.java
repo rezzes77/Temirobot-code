@@ -41,6 +41,13 @@ public final class AprilTagLocalization {
             this.captureMs=at; this.xPx=x; this.yPx=y;
         }
         public boolean hasImageCenter() { return xPx>=0 && xPx<4096 && yPx>=0 && yPx<4096; }
+        /** Compare observations from the same camera frame, excluding host receipt time. */
+        public boolean sameMeasurement(Member other) {
+            return other!=null && id==other.id && family!=null && family.equals(other.family)
+                && right==other.right && down==other.down && forward==other.forward
+                && offsetXPx==other.offsetXPx && offsetYPx==other.offsetYPx && areaPercent==other.areaPercent
+                && Double.compare(xPx,other.xPx)==0 && Double.compare(yPx,other.yPx)==0;
+        }
         public boolean valid() {
             return group(id)>=0 && AprilTagLocalization.family(family)
                 && (hasImageCenter() || (Double.isNaN(xPx) && Double.isNaN(yPx)))

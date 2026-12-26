@@ -48,7 +48,7 @@ def jvm(out):
     tests.extend(["tests.InventoryProofTest","tests.DuoTest","tests.BoundaryTest","tests.RecorderTest","tests.DiagnosticsTest",
                   "tests.NavigationTest","tests.NavigationBench",
                   "tests.WheelAgreementTest","tests.StrategyTest","tests.sim.FieldTest","tests.sim.MatchSuite",
-                  "tests.sim.CrewLabTest","tests.VisionFlowTest","tests.SeasonVisionTest",
+                  "tests.sim.CrewLabTest","tests.VisionFlowTest","tests.SeasonVisionTest","tests.StreamMetricsTest",
                   "tests.RulesTest","tests.SeasonOracle"])
     for name in tests:
         run("java","-ea","-cp",out,name)
@@ -309,7 +309,7 @@ def main():
                     if row.startswith(("Replay PASS","Soak PASS","Mac worst","CoreTest PASS","NamedDriveTest PASS","ManualTest PASS","MatchTest PASS","OK (","IntegratedMatch PASS","Integrated trace","Integrated viewer",
                             "MechanismsTest PASS","VisionTest PASS","VisionFlowTest PASS","HubContract PASS",
                             "LimelightBallsTest PASS","LLPacketTest PASS","SeasonPacketTest PASS",
-                            "Season stream","SeasonVision PASS","TagBench PASS","Tag pixels","SeasonVisionTest PASS","FieldEval PASS",
+                            "Season stream","SeasonVision PASS","TagBench PASS","Tag pixels","SeasonVisionTest PASS","StreamMetricsTest PASS","FieldEval PASS",
                             "DuoTest PASS","BoundaryTest PASS","CrewLabTest PASS","RecorderTest","InventoryProofTest","NavigationTest","NavigationBench",
                             "DurationLog PASS","Durability PASS","DiagnosticsTest PASS","us=n/","wall_s=","WheelAgreementTest","StrategyTest","FieldTest","MatchSuite",
                             "Lifecycle PASS","Lifecycle CSV PASS","Model comparison PASS","Duo lessons PASS",

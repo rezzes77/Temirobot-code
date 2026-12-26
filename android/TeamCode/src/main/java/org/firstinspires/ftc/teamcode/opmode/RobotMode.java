@@ -81,6 +81,10 @@ abstract class RobotMode extends LinearOpMode implements Session.Source, OutputG
                 return;
             }
             if (!locked) choice=Plan.HOLD;
+            if (duo!=null && duo.stopFailed()) {
+                telemetry.addData("STOP","Camera STOP_FAILED. Check with mentor."); telemetry.update();
+                return;
+            }
             if (duo!=null && !duo.setup.owners(gamepad1.getGamepadId(),gamepad2.getGamepadId())) {
                 telemetry.addData("STOP","Duo requires both pads and GP1 X lock at INIT"); telemetry.update();
                 return;
@@ -127,6 +131,7 @@ abstract class RobotMode extends LinearOpMode implements Session.Source, OutputG
                         if (due(nowMs())) {
                             telemetry.addData("STOP",c.reason);
                             telemetry.addData("Run",run+" failed zero writes "+guard.zeroFailures);
+                            if (duo!=null && duo.stopFailed()) telemetry.addData("Camera","STOP_FAILED");
                             if (hub.p.manualByName) telemetry.addLine("Gate position unknown. Check with mentor.");
                             if ((mode==Mode.AUTO || mode==Mode.TELEOP) && hub.p.mechanisms.exitSensor)
                                 telemetry.addData("Confirmed exits",control.lastStatus().released);

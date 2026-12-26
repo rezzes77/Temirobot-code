@@ -154,6 +154,11 @@ public final class SeasonVisionTest {
         check(sample(g,945,0,10)==WARMING && sample(g,1000,0,11)==FRESH);
         check(sample(g,1030,1,12)==REORDERED);
         check(new FrameGate(1,180).check(2,1,1,1,4,1,1,1)==STALE);
+        FrameGate edge=new FrameGate(1,180);
+        check(edge.check(400,1,20,1,0,1,178,0)==WARMING);
+        check(edge.check(450,1,21,2,0,1,178.01,0)==STALE && edge.captureMs<0);
+        check(edge.check(510,1,22,3,0,1,10,0)==WARMING);
+        check(edge.check(560,1,23,4,0,1,10,0)==FRESH && edge.captureMs==549);
     }
 
     private static Member item(int id,double x,double y,double z) {

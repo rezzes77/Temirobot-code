@@ -158,8 +158,57 @@ public final class SeasonPacketTest {
             expect(!bad.start() && !bad.start() && bad.note().equals("OPEN_FAILED"),"start failure");
         }
         expect(broken.stops==1,"cleanup partial open");
+        Fake both=new Fake();
+        both.badStart=both.badStop=true;
+        try (LimelightManager bad=new LimelightManager(both,CONFIG,Mode.COLORS)) {
+            expect(!bad.start() && !bad.start() && bad.stopFailed(),"stop failure has priority");
+            expect(bad.actualSlot()==-1 && bad.freshFrames()==0 && bad.display(500)==null,"closed after two faults");
+        }
+        expect(both.stops==1 && both.starts==1,"no reopen after failed close");
     }
 
+    private static void consistency() throws Exception {
+        Fake f=new Fake();
+        try (LimelightManager m=new LimelightManager(f,CONFIG,Mode.COLORS)) {
+            expect(m.start(),"color identity");
+            f.set(frame(1)); expect(m.poll(300)==State.WARMING,"warm color");
+            f.set(frame(2)); expect(m.poll(350)==State.FRESH,"color");
+            f.set(frame(2)); expect(m.poll(400)==State.DUPLICATE && m.display(400)!=null,"same content");
+            JSONObject pair=frame(2);
+            pair.getJSONArray("PythonOut").put(4,.3);
+            f.set(pair);
+            expect(m.poll(450)==State.MALFORMED && m.display(450)==null,"mutated repeated sequence");
+            expect(m.interruptions()==1 && m.freshFrames()==1,"one interrupted color stream");
+            f.set(frame(3)); expect(m.poll(500)==State.WARMING,"reacquire");
+            pair=frame(4); pair.getJSONArray("PythonOut").put(31,0);
+            f.set(pair);
+            expect(m.poll(550)==State.MALFORMED && m.interruptions()==1,"broken warmup not an outage");
+            f.set(frame(5)); expect(m.poll(600)==State.WARMING,"warm again");
+            f.set(frame(6)); expect(m.poll(650)==State.FRESH,"fresh");
+            expect(m.lastSecond(650)==2 && m.worstGapMs(650)==300 && m.pipelineP95Ms()==14 &&
+                    m.ageMedianMs()>=14 && m.ageP95Ms()<CONFIG.maxAgeMs && m.parseP95Ms()>=0,"real receipt stats");
+            f.set(frame(6).put("v",0));
+            expect(m.poll(700)==State.MALFORMED && m.display(700)==null,"mutated native validity");
+            f.online=false;
+            expect(m.poll(750)==State.OFFLINE && m.actualSlot()==-1,"no previous slot during outage");
+            expect(m.lastSecond(1650)==0 && m.worstGapMs(1650)==1000 && m.freshFrames()==2,"no stale Hz");
+        }
+        f=new Fake();
+        try (LimelightManager m=new LimelightManager(f,CONFIG,Mode.APRILTAG)) {
+            expect(m.start(),"tag identity");
+            JSONObject a=fid(30,-.0651),b=fid(31,.03015);
+            f.set(tag(1,a,b)); expect(m.poll(200)==State.WARMING,"warm tags");
+            f.set(tag(2,a,b)); expect(m.poll(250)==State.FRESH,"new tags");
+            f.set(tag(2,a,b)); expect(m.poll(300)==State.DUPLICATE,"same tags");
+            f.set(tag(2,a,fid(31,.1)));
+            expect(m.poll(350)==State.MALFORMED && m.members(350)==0,"mutated tag geometry");
+            f.set(tag(3,a,b)); expect(m.poll(400)==State.WARMING,"warm tags");
+            f.set(tag(3,a)); expect(m.poll(450)==State.MALFORMED,"different member set in warmup");
+            f.set(tag(4,a,b)); expect(m.poll(500)==State.WARMING,"two sound frames needed");
+            f.set(tag(5,a,b)); expect(m.poll(550)==State.FRESH && m.members(550)==2,"back");
+            expect(m.interruptions()==1,"tag lost events");
+        }
+    }
     private static JSONObject fid(int id,double x) throws Exception {
         return new JSONObject().put("fID",id).put("fam","36h11").put("ta",1.25)
                 .put("txp",20.5).put("typ",-8.5)
@@ -264,6 +313,7 @@ public final class SeasonPacketTest {
     public static void main(String[] args) throws Exception {
         faults();
         tags();
+        consistency();
         if (args.length>0) stream(args[0]);
         if (args.length>1) pixels(args[1]);
         System.out.println("SeasonPacketTest PASS assertions="+assertions);

@@ -26,14 +26,15 @@ final class DuoPanel implements AutoCloseable {
     private int initFrames,initRepeats,initRejects,initLost;
 
     void choose(Hub hub,Inputs.Pad d,Gamepad gamepad2,long now) {
+        if (stopFailed()) return;
         Pads.read(gamepad2,second);
         CrewSetup.Action action=setup.apply(d,second,hub.p.deadband);
         if (action==CrewSetup.Action.CLEAR) close();
         if (action==CrewSetup.Action.CONFIRM && setup.camera()!=null) {
             try {
                 camera=LimelightManager.sdk(hub.limelight(),hub.p.limelight,setup.camera());
-                if (!camera.start()) { close(); status="OPEN_FAILED"; }
-            } catch (RuntimeException e) { close(); status="CAMERA_UNAVAILABLE"; }
+                if (!camera.start()) { close(); if (!stopFailed()) status="OPEN_FAILED"; }
+            } catch (RuntimeException e) { close(); if (!stopFailed()) status="CAMERA_UNAVAILABLE"; }
         }
         if (camera!=null) {
             camera.poll(now);
@@ -55,6 +56,10 @@ final class DuoPanel implements AutoCloseable {
     }
 
     void initScreen(Telemetry t,Hub hub) {
+        if (stopFailed()) {
+            t.addData("STOP", "Camera STOP_FAILED. End OpMode and check with mentor.");
+            return;
+        }
         String drive=hub.ports.driveBlock();
         t.addData("DUO",setup.message());
         t.addLine("GP1 L/R camera | GP2 L/R keys | GP1 X lock | B reset");
@@ -104,8 +109,8 @@ final class DuoPanel implements AutoCloseable {
         t.addData("Gate / RPM",(!control.manualGateEnabled() ? "LOCKED" : c.manual.toString())+" / unknown");
         t.addLine("Mentor only. GP1 A first, GP2 UP home. B cancels both.");
         t.addData("Camera",in.cameraNote+(in.cameraAgeMs<0?"":" / "+in.cameraAgeMs+" ms"));
-        if (camera!=null) t.addData("Stream Hz / breaks since START","%.1f / %d",
-                camera.receiveHz(),camera.interruptions()-initLost);
+        if (camera!=null) t.addData("New in 1s / breaks after START","%d / %d",
+                camera.lastSecond(now),camera.interruptions()-initLost);
         if (in.colors!=null) {
             ColorDetections f=in.colors;
             if (!f.compact) t.addData("Seen P/R/B","%d / %d / %d",f.count(Element.POLLEN),
@@ -120,8 +125,12 @@ final class DuoPanel implements AutoCloseable {
                 in.sticker.state+" "+in.sticker.percent+"%");
     }
 
+    boolean stopFailed() { return "STOP_FAILED".equals(status); }
     @Override public void close() {
-        if (camera!=null) camera.close();
-        camera=null; status="OFF";
+        if (camera!=null) {
+            camera.close();
+            status=camera.note();
+            camera=null;
+        } else if (!stopFailed()) status="OFF";
     }
 }
