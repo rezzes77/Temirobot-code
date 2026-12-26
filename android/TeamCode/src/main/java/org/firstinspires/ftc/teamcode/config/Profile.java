@@ -24,6 +24,8 @@ public final class Profile {
         Pin(String name, String alias) { this.name = name; this.alias = alias; }
     }
     public final EnumMap<Role, Pin> pins = new EnumMap<>(Role.class);
+    /** Only the dedicated manual practice mode may use the active FTC name map. */
+    public final boolean wheelsByName;
     public String version = "T1-passive";
     public Layout layout = Layout.UNKNOWN;
     public Alliance alliance = Alliance.UNKNOWN;
@@ -52,7 +54,9 @@ public final class Profile {
     }
     public Lane lane() { return alliance == Alliance.BLUE ? blue : red; }
 
-    private Profile() {
+    private Profile() { this(false); }
+    private Profile(boolean wheelsByName) {
+        this.wheelsByName=wheelsByName;
         String[] hints = {"frontLeft","AmirRight","backLeft","backRight","intake","shooterLeft",
                 "shooterRight","spinner","servo","","","","","imu","Webcam 1",""};
         for (Role r : Role.values()) pins.put(r, new Pin(hints[r.ordinal()], r == Role.FR ? "frontRight" : ""));
@@ -65,6 +69,17 @@ public final class Profile {
         pins.put(r, pin);
     }
     public static Profile unverified() { return new Profile(); }
+    /** MyAmircode uses two independent sides. This does not certify the chassis for AUTO. */
+    public static Profile namedDrive() {
+        Profile p=new Profile(true);
+        p.version="T2-drive";
+        p.layout=Layout.DIFFERENTIAL_4;
+        p.pins.get(Role.FL).sign=-1;
+        p.pins.get(Role.FR).sign=1;
+        p.pins.get(Role.BL).sign=1;
+        p.pins.get(Role.BR).sign=-1;
+        return p;
+    }
     public static Profile robot() {
         Profile p = new Profile();
         // Edit only here for the actual robot. Work in stages per docs/PROFILE.md.
@@ -78,7 +93,9 @@ public final class Profile {
     }
     public boolean yawLimitOk() { return stillYawRate>0 && stillYawRate<=5; }
     public boolean driveOk() {
-        return driveVerified && layout != Layout.UNKNOWN && layout != null && deadband >= .02
+        boolean ready=wheelsByName ? layout==Layout.DIFFERENTIAL_4 && driveLimit<=.25
+                && !fieldRelative && !wheelEncoders && !imuVerified && !cameraEnabled : driveVerified;
+        return ready && layout != Layout.UNKNOWN && layout != null && deadband >= .02
             && deadband <= .25 && slewPerSec > 0 && slewPerSec <= 10 && driveLimit > 0
             && driveLimit <= 1 && precision > 0 && precision <= .6 && timesOk()
             && (!fieldRelative || (imuVerified && layout == Layout.MECANUM));

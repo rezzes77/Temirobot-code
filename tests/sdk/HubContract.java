@@ -184,7 +184,7 @@ public final class HubContract {
     private static void passive() {
         for (Mode mode : Mode.values()) {
             Bench b = new Bench();
-            Hub hub = instance(b, mode);
+            Hub hub = mode == Mode.NAMED ? Hub.unverified(b, mode) : instance(b, mode);
             hub.initializeImu();
             for (Role role : Role.values()) hub.describe(role);
             check(hub.ports.conflict.isEmpty() && !hub.ports.ok(Role.FL), "unconfirmed " + mode);
@@ -251,6 +251,106 @@ public final class HubContract {
 
     private static boolean reversed(Role r) {
         return r == Role.FL || r == Role.BR || r == Role.RIGHT;
+    }
+
+    private static void namedBlocked(Bench b, String why) {
+        Hub h = new Hub(b, Mode.NAMED);
+        Controller control = new Controller(Mode.NAMED, h.ports, Profile.Plan.HOLD, 0);
+        check(control.blocked().contains(why), "expected " + why + ", got " + control.blocked());
+        OutputGuard guard = new OutputGuard(h.ports, h, b, !control.blocked().isEmpty(), null, control.driveOnly());
+        Inputs in = new Inputs();
+        in.link = true;
+        Pads.read(pad(), in.driver);
+        Command c = control.step(0, in);
+        check(c.halt && c.quiet(), "named mapping fault did not halt " + why);
+        guard.apply(c);
+        guard.stop("END");
+        check(b.writes() == 0, "named mapping fault wrote to SDK " + why);
+    }
+
+    private static void namedDiscovery() {
+        for (String missing : new String[]{"frontLeft", "frontRight", "backLeft", "backRight"}) {
+            Bench b = new Bench();
+            b.devices.remove(missing);
+            namedBlocked(b, "MISSING");
+        }
+        Bench b = new Bench();
+        b.devices.put("frontRight", b.devices.get("frontLeft"));
+        namedBlocked(b, "DUP");
+        b = new Bench();
+        Wire shared = new Wire(Role.BL, b.drive, "different description", 0);
+        b.wires.put(Role.BL, shared);
+        b.devices.put("backLeft", proxy(DcMotor.class, shared));
+        namedBlocked(b, "DUP");
+        b = new Bench();
+        b.devices.put("intake", proxy(DcMotor.class, b.wire(Role.FL)));
+        namedBlocked(b, "DUP");
+        b = new Bench();
+        Wire other = new Wire(Role.FR, b.mechanisms, "other", 5);
+        b.devices.put("AmirRight", proxy(DcMotor.class, other));
+        namedBlocked(b, "ALIAS");
+        check(other.writes.isEmpty(), "ambiguous FR received a write");
+        b.devices.put("AmirRight", b.devices.get("frontRight"));
+        check(new Hub(b, Mode.NAMED).ports.driveBlock().isEmpty(), "two names for one FR");
+        check(b.writes() == 0, "named discovery changed hardware");
+        groups++;
+    }
+
+    /** Exercise the public factory directly, without confirmed() or a manually supplied connection. */
+    private static void namedDrive() {
+        for (boolean up : new boolean[]{true, false}) {
+            Bench b = new Bench();
+            if (up) {
+                // The original four plain motors alone must work, even without connection text.
+                b.devices.clear();
+                String[] names = {"frontLeft", "AmirRight", "backLeft", "backRight"};
+                for (Role r : Role.values()) if (r.wheel()) {
+                    Wire w = new Wire(r, b.drive, "", r.ordinal());
+                    b.wires.put(r, w);
+                    b.devices.put(names[r.ordinal()], proxy(DcMotor.class, w));
+                }
+            }
+            Hub h = new Hub(b, Mode.NAMED);
+            Controller control = new Controller(Mode.NAMED, h.ports, Profile.Plan.HOLD, 0);
+            check(control.driveOnly() && control.blocked().isEmpty(), "named drive blocked " + control.blocked());
+            for (Role r : Role.values()) check(h.ports.ok(r) == r.wheel(), "named authorization " + r);
+            OutputGuard guard = new OutputGuard(h.ports, h, b, false, null, control.driveOnly());
+            Gamepad g = pad();
+            // MyAmircode mixed raw stick X and -Y before the SDK applied its direction flags.
+            int[] signs = up ? new int[]{1, -1, 1, -1} : new int[]{1, 1, 1, 1};
+            for (int t = 0; t <= 400; t += 20) {
+                b.now = t;
+                // RB held across START, then neutral. Try moving without RB and pressing it off center.
+                // Release everything, press RB centered at 120, move at 140, release RB under load.
+                g.right_bumper = t < 40 || t == 80 || (t >= 120 && t < 400);
+                boolean push = t == 20 || t == 60 || t == 80 || t >= 140;
+                g.left_stick_y = up && push ? -1 : 0;
+                g.left_stick_x = !up && push ? 1 : 0;
+                Inputs in = new Inputs();
+                in.link = true;
+                Pads.read(g, in.driver);
+                h.read(t, in, control.driveOnly());
+                guard.apply(control.step(t, in));
+                if (t < 40) check(b.writes() == 0, "RB held through START wrote to SDK");
+                if (t < 140 || t == 400) b.stopped();
+                else for (Role r : b.wires.keySet()) if (r.wheel()) {
+                    double power = b.wire(r).command * signs[r.ordinal()];
+                    check(power > 0 && power <= .25, "named power " + r + " at " + t + " = " + power);
+                    if (t == 380) check(power == .25, "full stick never reached cap " + r);
+                }
+            }
+            guard.stop("END");
+            b.stopped();
+            for (Wire w : b.wires.values()) {
+                if (!w.role.wheel()) check(w.writes.isEmpty(), "named drive touched " + w.role);
+                else {
+                    Direction direction = reversed(w.role) ? Direction.REVERSE : Direction.FORWARD;
+                    check(w.writes.subList(0, 4).equals(Arrays.asList("setPower 0.0", "setDirection " + direction,
+                            "setMode RUN_WITHOUT_ENCODER", "setZeroPowerBehavior BRAKE")), "named setup " + w.role);
+                }
+            }
+        }
+        groups++;
     }
 
     /**
@@ -498,6 +598,8 @@ public final class HubContract {
     public static void main(String[] args) {
         passive();
         discovery();
+        namedDiscovery();
+        namedDrive();
         driver();
         sameDrive();
         interruptedWrite();

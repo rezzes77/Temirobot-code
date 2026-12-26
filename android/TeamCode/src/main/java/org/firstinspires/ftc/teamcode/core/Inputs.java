@@ -6,6 +6,7 @@ import org.firstinspires.ftc.teamcode.vision.VisionSample;
 /** Owned by one loop iteration. All times on nanoTime / 1e6, except elapsed match ms. */
 public final class Inputs {
     public static final class Pad {
+        public int id=-1;
         public boolean linked, system, rb, lb, x, y, a, b, up, down, left, right;
         public double forward, strafe, turn, lt, rt;
         public boolean valid() {

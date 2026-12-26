@@ -36,10 +36,12 @@ abstract class RobotMode extends LinearOpMode implements Session.Source, OutputG
     private boolean link() { return NetworkConnectionHandler.getInstance().isPeerConnected(); }
     @Override public boolean allowed() {
         return isStarted() && !isStopRequested() && link()
+            && (mode!=Mode.NAMED || gamepad1.getGamepadId()==control.driverId())
             && (mode==Mode.AUTO || (gamepad1.getGamepadId()>=0 && !gamepad1.start && !gamepad1.back));
     }
 
     @Override public boolean permits(Command c) {
+        if (mode==Mode.NAMED) return c.quiet() || Pads.permitDrive(gamepad1);
         if (mode!=Mode.TELEOP) return true;
         if (c.mech.feeding) return Pads.permitFeed(gamepad1,c.manualPose,hub.p.deadband);
         return c.quiet() || !(gamepad1.b || gamepad1.circle || gamepad1.ps || gamepad1.guide);
@@ -126,7 +128,7 @@ abstract class RobotMode extends LinearOpMode implements Session.Source, OutputG
         lastTelemetry=now; return true;
     }
     private void openSensors() {
-        if (mode==Mode.INSPECT || mode==Mode.PORT) return;
+        if (mode==Mode.INSPECT || mode==Mode.PORT || mode==Mode.NAMED) return;
         hub.initializeImu();
         if (mode!=Mode.AUTO) openCamera();
     }
@@ -164,6 +166,16 @@ abstract class RobotMode extends LinearOpMode implements Session.Source, OutputG
         if (!due(now)) return;
         Profile p=hub.p;
         telemetry.addData("INIT",mode+" "+p.alliance+" "+p.version);
+        if (mode==Mode.NAMED) {
+            String block=hub.ports.driveBlock();
+            telemetry.addData("Wheels only",block.isEmpty() ? "4 FOUND BY NAME" : block);
+            telemetry.addLine("FL frontLeft   FR AmirRight / frontRight");
+            telemetry.addLine("BL backLeft    BR backRight");
+            telemetry.addLine("START > release all > hold RB/R1 > left stick");
+            telemetry.addLine("25% max. First check with wheels lifted.");
+            telemetry.update();
+            return;
+        }
         telemetry.addData("Base",hub.ports.driveBlock().isEmpty() ? "CHECKED" : hub.ports.driveBlock());
         if (mode==Mode.INSPECT) {
             telemetry.addData("READ ONLY","D-pad L/R "+(page+1)+"/4");
@@ -206,6 +218,14 @@ abstract class RobotMode extends LinearOpMode implements Session.Source, OutputG
     }
     private static String speed(double d) { return Double.isFinite(d) ? Long.toString(Math.round(d)) : "?"; }
     private void show(long now,Inputs in, Command c) {
+        if (mode==Mode.NAMED) {
+            telemetry.addData("Drive 25%",c.halt?"STOP "+c.reason:c.reason);
+            telemetry.addLine("GP1: center stick, hold RB/R1, then move");
+            telemetry.addLine("Release RB to stop. B cancels. LT slow.");
+            telemetry.addData("Left / Right","%+.2f / %+.2f",c.wheels[0],c.wheels[1]);
+            telemetry.update();
+            return;
+        }
         Mechanisms.Output m=control.lastStatus();
         String age=in.vision.timeMs>0 ? (now-in.vision.timeMs)+"ms" : "--";
         telemetry.addData(mode+" "+hub.p.alliance,c.state+" "+(c.halt?"STOP ":"")+c.reason);

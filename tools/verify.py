@@ -19,7 +19,7 @@ WORK=ROOT/".verify"
 JAVA=ROOT/"android/TeamCode/src/main/java/org/firstinspires/ftc/teamcode"
 PY=ROOT/".venv/bin/python"
 JAVAC=["javac","--release","8","-encoding","UTF-8","-Xlint:all,-options,-classfile","-Werror"]
-TESTS=["tests.CoreTest","tests.MatchTest","tests.MechanismsTest","org.firstinspires.ftc.teamcode.vision.VisionTest"]
+TESTS=["tests.CoreTest","tests.NamedDriveTest","tests.MatchTest","tests.MechanismsTest","org.firstinspires.ftc.teamcode.vision.VisionTest"]
 
 
 def run(*args, cwd=ROOT):
@@ -125,7 +125,7 @@ def apk_info():
         if a.testzip() or "AndroidManifest.xml" not in a.namelist():
             raise ValueError("Damaged APK")
         dex=b"".join(a.read(n) for n in a.namelist() if n.endswith(".dex"))
-        for name in ["Driver","MatchAuto","Inspect","DryRun","PortCheck"]:
+        for name in ["Driver","MatchAuto","Inspect","DryRun","PortCheck","PracticeDrive"]:
             if f"Lorg/firstinspires/ftc/teamcode/opmode/{name};".encode() not in dex:
                 raise ValueError("Missing "+name)
         for name in ["Ltests/Fixture;","Ltests/Rig;","Lorg/firstinspires/myamircode/teamcode/MyAmirAuto;"]:
@@ -208,7 +208,7 @@ def main():
                 result=1
             else:
                 for row in body.splitlines():
-                    if row.startswith(("Replay PASS","Soak PASS","Mac worst","CoreTest PASS","MatchTest PASS","OK (",
+                    if row.startswith(("Replay PASS","Soak PASS","Mac worst","CoreTest PASS","NamedDriveTest PASS","MatchTest PASS","OK (",
                             "MechanismsTest PASS","VisionTest PASS","VisionFlowTest PASS","HubContract PASS","Ran ","SOURCE ZIP")):
                         print(" ",row)
     return result

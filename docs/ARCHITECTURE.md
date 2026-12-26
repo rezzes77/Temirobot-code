@@ -3,7 +3,7 @@
 Начните с [каталога Java](../android/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/). В Android Studio модули FtcRobotController и TeamCode берутся из одного проекта. Каркас, регистрация через аннотации и приложение взяты у FIRST. Оригинальный фрагмент teamcode (2) не участвует в сборке. Чистые классы приложения и тесты используют один исходный текст, без копирования алгоритмов.
 
 ```text
-Driver / MatchAuto / Inspect / DryRun / PortCheck
+PracticeDrive / Driver / MatchAuto / Inspect / DryRun / PortCheck
              ↓
       RobotMode (INIT / START / STOP / finally)
              ↓

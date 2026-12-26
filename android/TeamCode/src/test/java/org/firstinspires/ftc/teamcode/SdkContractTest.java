@@ -25,6 +25,26 @@ public final class SdkContractTest {
         }
     }
 
+    @Test public void practiceDriveRegistrationAndLiveHold() throws Exception {
+        assertTrue(LinearOpMode.class.isAssignableFrom(PracticeDrive.class));
+        assertTrue(Modifier.isPublic(PracticeDrive.class.getConstructor().getModifiers()));
+        assertFalse(PracticeDrive.class.isAnnotationPresent(Disabled.class));
+        TeleOp mode=PracticeDrive.class.getAnnotation(TeleOp.class);
+        assertEquals("Temirobot Drive",mode.name());
+        assertEquals("Practice",mode.group());
+        Gamepad g=new Gamepad();
+        g.setGamepadId(7);
+        assertFalse(Pads.permitDrive(g));
+        g.right_bumper=true;
+        assertTrue(Pads.permitDrive(g));
+        g.circle=true;
+        assertFalse(Pads.permitDrive(g));
+        g.circle=false;g.start=true;
+        assertFalse(Pads.permitDrive(g));
+        g.start=false;g.setGamepadId(Gamepad.ID_UNASSOCIATED);
+        assertFalse(Pads.permitDrive(g));
+    }
+
     @Test public void liveVetoWhileWritingFeed() {
         Gamepad g=new Gamepad();
         g.setGamepadId(7);

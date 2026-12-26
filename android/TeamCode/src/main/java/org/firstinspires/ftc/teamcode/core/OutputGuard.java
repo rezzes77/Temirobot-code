@@ -26,7 +26,7 @@ public final class OutputGuard {
     private final boolean passive, driveOnly;
     private final Role bench;
     private final EnumSet<Role> motors = EnumSet.noneOf(Role.class);
-    private boolean armed, latched;
+    private boolean armed, latched, waitForRelease;
     public String reason = "";
     public int zeroFailures;
 
@@ -48,10 +48,24 @@ public final class OutputGuard {
         if (ports.rollers()) { motors.add(Role.LEFT); motors.add(Role.RIGHT); }
     }
     public boolean latched() { return latched; }
-    private boolean valid(Command c) {
+    private boolean canWrite(Command c, String failure) {
         long now = check.nowMs();
-        return !latched && !c.halt && c.authorized && !c.simulated && c.issuedMs <= now
-            && now < c.expiresMs && now-c.issuedMs < p.leaseMs && check.allowed() && check.permits(c) && (bench==null || c.quiet() || check.held(bench));
+        if (latched || c.halt || !c.authorized || c.simulated || c.issuedMs>now
+                || now>=c.expiresMs || now-c.issuedMs>=p.leaseMs || !check.allowed()
+                || (bench!=null && !c.quiet() && !check.held(bench))) {
+            stop(failure);
+            return false;
+        }
+        if (!waitForRelease && check.permits(c)) return true;
+        if (!p.wheelsByName) { stop(failure); return false; }
+        // A bumper release can arrive between two motor writes. Zero all wheels
+        // immediately and require a fresh, disarmed controller sample before retry.
+        if (!waitForRelease && armed) zero();
+        waitForRelease=true;
+        c.authorized=false;
+        c.reason="RELEASE_ALL";
+        java.util.Arrays.fill(c.wheels,0);
+        return false;
     }
     private boolean envelope(Command c) {
         if (!ports.conflict.isEmpty() || !p.timesOk() || c.bench != bench) return false;
@@ -94,28 +108,28 @@ public final class OutputGuard {
         if (passive || latched) return;
         try {
             if (c.halt) { stop(c.reason); return; }
-            if (!c.authorized) { if (armed) zero(); return; }
+            if (!c.authorized) { waitForRelease=false; if (armed) zero(); return; }
             if (!envelope(c)) { stop("OUTPUT_PROFILE"); return; }
-            if (!valid(c)) { stop("STALE_OR_STOP"); return; }
+            if (!canWrite(c,"STALE_OR_STOP")) return;
             if (!armed) {
                 if (!c.quiet()) { stop("NEUTRAL_FIRST"); return; }
                 armed = true;
                 for (Role r : motors) {
-                    if (!valid(c)) { stop("INIT_EXPIRED"); return; }
+                    if (!canWrite(c,"INIT_EXPIRED")) return;
                     sink.prepare(r, r.roller() && bench == null);
                 }
                 return;
             }
             for (Role r : motors) {
-                if (!valid(c)) { stop("STALE_OR_STOP"); return; }
+                if (!canWrite(c,"STALE_OR_STOP")) return;
                 double value = c.demand(r);
                 sink.motor(r, value, r.roller() && bench == null && value != 0);
             }
             if (c.mech.gate != null) {
-                if (!valid(c)) { stop("STALE_OR_STOP"); return; }
+                if (!canWrite(c,"STALE_OR_STOP")) return;
                 sink.position(c.mech.gate);
             }
-            if (!valid(c)) stop("STOP_AFTER_WRITE");
+            canWrite(c,"STOP_AFTER_WRITE");
         } catch (RuntimeException failed) {
             stop("WRITE_" + failed.getClass().getSimpleName());
         }

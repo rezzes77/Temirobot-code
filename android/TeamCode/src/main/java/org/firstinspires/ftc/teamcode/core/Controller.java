@@ -11,7 +11,7 @@ import org.firstinspires.ftc.teamcode.vision.VisionSample;
 
 /** Per START. State never crosses the AUTO to TELEOP boundary. No Android APIs. */
 public final class Controller {
-    public enum Mode { INSPECT, DRY, PORT, TELEOP, AUTO }
+    public enum Mode { INSPECT, DRY, PORT, TELEOP, AUTO, NAMED }
     private final Mode mode;
     private final boolean driveOnly;
     private final Ports ports;
@@ -23,6 +23,7 @@ public final class Controller {
     private final String blocked;
     private boolean armed, neutral, assist, field, lastLeft, lastUp, lastX, assistCancelled;
     private boolean finished;
+    private int driverId=-1;
     private String haltReason;
     private long last, stillSince=-1, manualUntil=-1, jogAt=-1, epoch=-1, sequence=-1, capture=-1, mustFollow=-1;
     private final Role selected;
@@ -36,17 +37,19 @@ public final class Controller {
         field=p.fieldRelative;
         selected=p.benchRole;
         boolean auto=mode==Mode.AUTO;
-        driveOnly=auto && plan==Plan.LEAVE_PARK;
+        driveOnly=mode==Mode.NAMED || (auto && plan==Plan.LEAVE_PARK);
         route=auto ? new Route(p,plan,start) : null;
         mechanisms=new Mechanisms(p.mechanisms,auto ? p.lane().onboard : -1,auto ? p.lane().outsideControlled : -1);
         blocked=block(plan);
     }
     public boolean driveOnly() { return driveOnly; }
+    public int driverId() { return driverId; }
     public String blocked() { return blocked; }
     public boolean pollenMode() { return route != null && route.pollenMode(); }
     public Mechanisms.Output lastStatus() { return prior; }
     private String block(Plan plan) {
         if (mode==Mode.INSPECT) return "READ_ONLY";
+        if (p.wheelsByName != (mode==Mode.NAMED)) return "PROFILE_MODE";
         if (!p.timesOk()) return "TIMING";
         if (mode==Mode.DRY) return "";
         if (!ports.conflict.isEmpty()) return ports.conflict;
@@ -90,8 +93,13 @@ public final class Controller {
         if (now>=deadline || dt<0 || dt>p.maxTickMs || now<start) return halt(out,"DEADLINE_OR_GAP");
         boolean auto=mode==Mode.AUTO;
         Pad g=in.driver;
+        if (mode==Mode.NAMED && driverId<0 && !g.linked) {
+            out.reason="ASSIGN_GP1";
+            return out;
+        }
         if (!auto && !g.valid()) return halt(out,"PAD");
         out.expiresMs=Math.min(deadline, now+p.leaseMs);
+        if (mode==Mode.NAMED) return namedDrive(dt,g,out);
         out.simulated=mode==Mode.DRY;
         out.bench=mode==Mode.PORT ? selected : null;
         if (!armed || !neutral) {
@@ -171,6 +179,37 @@ public final class Controller {
         }
         if (out.expiresMs<=now) return halt(out,"EXPIRED");
         if (out.reason.isEmpty()) out.reason=result.reason;
+        return out;
+    }
+
+    /** Explicit hold-to-drive. A held bumper at START or an off-centre press cannot start motion. */
+    private Command namedDrive(long dt, Pad g, Command out) {
+        if (g.id<0 || (driverId>=0 && g.id!=driverId)) return halt(out,"PAD_CHANGED");
+        if (!g.rb || g.b) {
+            drive.reset();
+            armed=false;
+            neutral=g.neutral(p.deadband);
+            if (neutral) driverId=g.id;
+            out.reason=neutral ? "PRESS_RB" : "RELEASE_ALL";
+            return out;
+        }
+        if (!armed) {
+            if (!neutral || Math.abs(g.forward)>p.deadband || Math.abs(g.strafe)>p.deadband
+                    || Math.abs(g.turn)>p.deadband) {
+                neutral=false;
+                out.reason="RELEASE_ALL";
+                return out;
+            }
+            armed=out.authorized=true;
+            out.reason="ARMED_ZERO";
+            return out;
+        }
+        // MyAmircode: L=stickX-stickY, R=stickX+stickY. Pads negates both axes.
+        // The two-side mixer computes L=x-yaw, R=x+yaw before SDK direction flags.
+        out.authorized=true;
+        out.wheels=drive.manual(-g.strafe,0,-g.forward,g.lt,0,dt,false);
+        out.state="DRIVE";
+        out.reason="HOLD_RB";
         return out;
     }
 

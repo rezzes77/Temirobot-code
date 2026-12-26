@@ -6,6 +6,11 @@ import org.firstinspires.ftc.teamcode.core.Inputs.Pad;
 /** SDK 12 copies the current report. Never compare its DS timestamp to our local nanoTime. */
 public final class Pads {
     private Pads() {}
+    /** Read live fields again before each powered wheel write. This check can only veto. */
+    public static boolean permitDrive(Gamepad g) {
+        return g.getGamepadId()>=0 && g.right_bumper && !g.b && !g.circle
+            && !g.start && !g.back && !g.ps && !g.guide && !g.options && !g.share;
+    }
     /** A live veto between taking the snapshot and opening the gate. Never starts an action. */
     public static boolean permitFeed(Gamepad g,boolean manual,double dead) {
         return g.getGamepadId()>=0 && (g.y || g.triangle) && (!manual || g.dpad_left)
@@ -16,7 +21,8 @@ public final class Pads {
     public static void read(Gamepad source, Pad p) {
         Gamepad g=new Gamepad();
         g.copy(source);
-        p.linked=g.getGamepadId()>=0;
+        p.id=g.getGamepadId();
+        p.linked=p.id>=0;
         p.system=g.guide || g.back || g.start || g.ps || g.options || g.share;
         p.forward=-g.left_stick_y; p.strafe=-g.left_stick_x; p.turn=-g.right_stick_x;
         p.lt=g.left_trigger; p.rt=g.right_trigger;

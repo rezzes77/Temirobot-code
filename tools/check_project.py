@@ -49,6 +49,7 @@ def check():
             names[name]=(annotation,group)
     require(names=={
         "Temirobot Driver":("TeleOp","Match"),
+        "Temirobot Drive":("TeleOp","Practice"),
         "Temirobot Auto":("Autonomous","Match"),
         "Temirobot Inspect":("TeleOp","Diagnostics"),
         "Temirobot DryRun":("TeleOp","Diagnostics")},str(names))

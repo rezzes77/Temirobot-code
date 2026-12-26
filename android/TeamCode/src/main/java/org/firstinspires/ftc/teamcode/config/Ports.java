@@ -12,7 +12,8 @@ public final class Ports {
         public final int port;
         public final String address;
         public Device(Object handle, Object controller, int port, String address) {
-            this.handle = handle; this.controller = controller; this.port = port; this.address = address;
+            this.handle = handle; this.controller = controller; this.port = port;
+            this.address = address == null || address.trim().isEmpty() ? "" : address;
         }
         boolean same(Device d, boolean sameType) {
             return handle == d.handle || (sameType && ((controller != null && controller == d.controller
@@ -28,6 +29,8 @@ public final class Ports {
     public Ports(Profile p, Lookup lookup) {
         this.p = p;
         for (Role role : Role.values()) {
+            // Other named DC motors are inspected for collisions only, never authorized.
+            if (p.wheelsByName && !role.motor()) { blocks.put(role,"DRIVE_ONLY"); continue; }
             Pin pin = p.pins.get(role);
             Device first = pin.name.isEmpty() ? null : lookup.find(role, pin.name);
             Device other = pin.alias.isEmpty() ? null : lookup.find(role, pin.alias);
@@ -38,7 +41,10 @@ public final class Ports {
             }
             if (d == null) { blocks.put(role, "MISSING " + role); continue; }
             found.put(role, d);
-            if (pin.connection.isEmpty()) blocks.put(role, "UNVERIFIED " + role);
+            if (p.wheelsByName) {
+                if (!role.wheel()) blocks.put(role, "DRIVE_ONLY");
+                else if (pin.sign!=1 && pin.sign!=-1) blocks.put(role,"SIGN "+role);
+            } else if (pin.connection.isEmpty()) blocks.put(role, "UNVERIFIED " + role);
             else if (!pin.connection.equals(d.address)) conflict = "PORT " + role;
             else if ((role.motor() || role.type().equals("DIGITAL")) && pin.sign != 1 && pin.sign != -1)
                 blocks.put(role, "SIGN " + role);
@@ -48,7 +54,7 @@ public final class Ports {
         if (!conflict.isEmpty()) return conflict;
         if (blocks.containsKey(r)) return blocks.get(r);
         Pin pin=p.pins.get(r);
-        if (!found.get(r).address.equals(pin.connection)) return "PORT " + r;
+        if (!p.wheelsByName && !found.get(r).address.equals(pin.connection)) return "PORT " + r;
         if ((r.motor() || r.type().equals("DIGITAL")) && pin.sign!=1 && pin.sign!=-1) return "SIGN " + r;
         return "";
     }

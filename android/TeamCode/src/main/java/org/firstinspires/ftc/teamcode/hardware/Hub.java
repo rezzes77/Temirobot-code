@@ -28,7 +28,7 @@ public final class Hub implements OutputGuard.Sink {
     private long voltageAt=-1;
 
     public Hub(HardwareMap map, Mode mode) {
-        this(map,mode,Profile.robot());
+        this(map,mode,mode==Mode.NAMED ? Profile.namedDrive() : Profile.robot());
     }
     /** The only alternate factory always starts with every channel unverified. */
     public static Hub unverified(HardwareMap map, Mode mode) {
@@ -46,7 +46,7 @@ public final class Hub implements OutputGuard.Sink {
         if (role.motor()) {
             DcMotor m=map.tryGet(DcMotor.class,name);
             if (m==null) return null;
-            if ((role.roller() || role==Role.INTAKE) && !(m instanceof DcMotorEx)
+            if (!p.wheelsByName && (role.roller() || role==Role.INTAKE) && !(m instanceof DcMotorEx)
                     && mode!=Mode.INSPECT && mode!=Mode.PORT && mode!=Mode.DRY) return null;
             controller=m.getController(); port=m.getPortNumber(); device=m;
         } else if (role==Role.GATE) {
@@ -63,8 +63,9 @@ public final class Hub implements OutputGuard.Sink {
             device=map.tryGet(DigitalChannel.class,name);
         }
         if (device==null) return null;
-        String address=device.getConnectionInfo();
-        if (address==null || address.trim().isEmpty()) return null;
+        // Name mode needs no connection strings. Compare physical ports only within one controller.
+        String address=p.wheelsByName && controller!=null && port>=0 ? "" : device.getConnectionInfo();
+        if (!p.wheelsByName && (address==null || address.trim().isEmpty())) return null;
         return new Ports.Device(device,controller,port,address);
     }
     private Object device(Role r) { return ports.found.get(r).handle; }
@@ -112,7 +113,7 @@ public final class Hub implements OutputGuard.Sink {
     }
     public void read(long now, Inputs in) { read(now,in,false); }
     public void read(long now, Inputs in, boolean driveOnly) {
-        if (mode==Mode.INSPECT || mode==Mode.PORT) return;
+        if (mode==Mode.INSPECT || mode==Mode.PORT || mode==Mode.NAMED) return;
         Mechanisms.Input m=in.sensors;
         m.sampleMs=now;
         double heading=Double.NaN;
