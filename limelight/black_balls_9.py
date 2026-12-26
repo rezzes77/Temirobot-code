@@ -1,4 +1,4 @@
-"""Temirobot BB9.3 - LL3A Python SnapScript. Upright BGR view of blue carpet."""
+"""Temirobot BB9.5 - LL3A Python SnapScript. Upright BGR view of blue carpet."""
 import cv2
 import numpy as np
 
@@ -6,19 +6,35 @@ import numpy as np
 WORK_WIDTH = 320
 BLUE_GAP = 67             # upper bound on carpet B - R threshold
 MIN_CONTRAST = 19
-MIN_DIAMETER = .036       # fraction of image width; reject small background details
+MIN_DIAMETER = .036       # ordinary carpet, fraction of image width
+FAR_DIAMETER = .018       # saturated blue carpet, with two-frame confirmation
+SMALL_RADIUS = 9          # pixels at working resolution
 MAX_DIAMETER = .39
-DRAW = True               # set False for timing without the BB9.3 overlay
+DRAW = True               # set False for timing without the BB9.5 overlay
 SHOW_MASK = False         # optional mask inset in the upper right
 MAX_CONTOURS = 48
 MAX_CHECKS = 10
 MAX_PAIRS = 2
 _seq = 0
+_previous = []
 _key = None
 _masks = {}
 _k3 = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
 _k5 = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
 _empty = np.array([[]])
+# Team LL3A /cal-default at 1280x960. Only for full-sensor upright 4:3.
+_K = np.array([[1221.445, 0., 637.226], [0., 1223.398, 502.549], [0., 0., 1.]])
+_D = np.array([.17716814022120847, -.4573406421907695, .002752733239126054,
+               .00036002841308005, .17825941966394934])
+_pixel = np.empty((1, 1, 2), np.float64)
+
+
+def _angles(cx, cy, w, h):
+    # Plane angles relative to the lens. FTC team axes: left and up positive.
+    _pixel[0, 0] = ((cx+.5)*1280/w-.5, (cy+.5)*960/h-.5)
+    xy = cv2.undistortPoints(_pixel, _K, _D)[0, 0]
+    yaw, pitch = -np.degrees(np.arctan(xy))
+    return float(yaw), float(pitch)
 
 
 def _prepare(w, h):
@@ -32,13 +48,14 @@ def _prepare(w, h):
     _b, _r, _gap, _dark, _tmp = [np.empty(shape, np.uint8) for _ in range(5)]
     _key = (w, h, WORK_WIDTH)
     _masks.clear()
+    _previous.clear()
 
 
-def _disks(r):
+def _disks(r, far=False):
     # Reuse masks for integer radii. No floating point distance map per ball.
-    masks = _masks.get(r)
+    masks = _masks.get((r,far))
     if masks is None:
-        half = int(1.50 * r)
+        half = int((1.85 if far else 1.50) * r)
         center = (half, half)
         ring = np.zeros((2*half+1, 2*half+1), np.uint8)
         core = np.zeros_like(ring)
@@ -46,7 +63,7 @@ def _disks(r):
         cv2.circle(ring, center, int(1.10*r), 0, -1)
         cv2.circle(core, center, int(.82*r), 255, -1)
         masks = (half, core, ring)
-        _masks[r] = masks
+        _masks[r,far] = masks
     return masks
 
 
@@ -107,51 +124,130 @@ def _pair(frame, c, x, y, bw, bh, area, hits):
     hits.extend(pair)
 
 
+def _hole_pair(patch, core, b, fb, r):
+    # Two separated bright spots on the original dark shell. Suppressing
+    # the first spot also rejects a single reflection or a central opening.
+    a = cv2.bitwise_and(patch, core)
+    _, peak, _, pos = cv2.minMaxLoc(a)
+    if peak-b < max(49, .21*fb):
+        return False
+    cv2.circle(a, pos, round(.68*r), 0, -1)
+    return cv2.minMaxLoc(a)[1] - b > max(24, .17*fb)
+
+
 def _perforated(frame, floor_b):
-    # In very blue light the red channel of both carpet and ball clips to 0.
-    # Use the blue channel itself as luminance. A bright hole inside a dark
-    # object is useful evidence, but must not split the object into pieces.
     w, h = _size
-    # The upper hemisphere catches a cyan highlight. B-G keeps that surface
-    # connected, while separating the blue shadow below it from the shell.
+    # A low camera sees the wall behind the top of a distant ball.
+    # Estimate the start of the carpet in five-row bands. The local test
+    # below the ball still has to pass, even if there is no clear horizon.
     cv2.extractChannel(frame, 1, _tmp)
     cv2.subtract(_b, _tmp, _tmp)
-    cv2.inRange(_tmp, 0, int(.26*floor_b), _dark)
-    cv2.inRange(_b, 0, int(.90*floor_b), _tmp)
-    cv2.bitwise_and(_dark, _tmp, _dark)
-    cv2.morphologyEx(_dark, cv2.MORPH_OPEN, _k3, dst=_dark)
-    cv2.morphologyEx(_dark, cv2.MORPH_CLOSE, _k5, dst=_dark)
-    edges = cv2.findContours(_dark, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[-2]
+    cv2.inRange(frame, (int(.47*floor_b),0,0), (255,255,max(32,int(.19*floor_b))), _gap)
+    cv2.inRange(_tmp, int(.17*floor_b), 255, _dark)
+    cv2.bitwise_and(_gap, _dark, _gap)
+    rows = cv2.resize(_gap, (1,h//5), interpolation=cv2.INTER_AREA).ravel()
+    horizon = int(np.argmax((rows[1:]>85) & (rows[:-1]>85)))*5
+    start = max(0, horizon-22)
+    # At high exposure the carpet clips in blue. When dim, use B-G as
+    # well, to separate blue shadows from the cyan sheen on a black ball.
+    _dark[:start] = 0
+    region = _dark[start:]
+    if floor_b > 200:
+        cv2.inRange(_b[start:], 0, int(.72*floor_b), region)
+        cv2.morphologyEx(region, cv2.MORPH_CLOSE, _k3, dst=region)
+        cv2.morphologyEx(region, cv2.MORPH_OPEN, _k3, dst=region)
+    else:
+        cv2.inRange(_tmp[start:], 0, int(.26*floor_b), region)
+        cv2.inRange(_b[start:], 0, int(.90*floor_b), _tmp[start:])
+        cv2.bitwise_and(region, _tmp[start:], region)
+        cv2.morphologyEx(region, cv2.MORPH_OPEN, _k3, dst=region)
+        cv2.morphologyEx(region, cv2.MORPH_CLOSE, _k5, dst=region)
+    edges = cv2.findContours(region, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[-2]
     if not edges:
         return []
-    cv2.drawContours(_dark, edges, -1, 255, -1)
-    depth = cv2.distanceTransform(_dark, cv2.DIST_L2, 3)
+    cv2.drawContours(region, edges, -1, 255, -1)
+    # Local maxima split touching balls. Never synthesize a peak at the horizon.
+    depth = cv2.distanceTransform(region, cv2.DIST_L2, 3)
+    # Rank only the peaks. Scanning the full distance map for each
+    # candidate separately is expensive on the camera.
+    peaks = _tmp[start:]
+    cv2.compare(depth, cv2.dilate(depth, _k5), cv2.CMP_GE, peaks)
+    cv2.bitwise_and(peaks, cv2.compare(depth, FAR_DIAMETER*w/2, cv2.CMP_GE), peaks)
+    peaks[:max(12, horizon-9)-start] = 0
+    points = cv2.findNonZero(peaks)
+    if points is None or len(points) > 1024:
+        return []
+    xs, ys = points[:, 0, 0], points[:, 0, 1]
+    radii = depth[ys, xs]
     hits = []
-    for _ in range(14):
-        _, r, _, (x, y) = cv2.minMaxLoc(depth)
-        d = 2*r/w
-        if d < MIN_DIAMETER or len(hits) >= 8:
+    checks = 0
+    for i in np.argsort(-radii, kind='mergesort'):
+        x, y = int(xs[i]), int(ys[i])
+        if not peaks[y, x]:
+            continue
+        if checks >= 18 or len(hits) >= 8:
             break
-        cv2.circle(depth, (x, y), int(1.38*r), 0, -1)
+        checks += 1
+        r = float(radii[i])
+        d = 2*r/w
+        cv2.circle(peaks, (x, y), int(1.38*r), 0, -1)
+        y += start
         if d > MAX_DIAMETER or y+_top < .20*(h+_top) or min(x,w-x,y,h-y) < .6*r:
             continue
-        pad, core, ring = _disks(int(r+.5))
+        tiny = r < 6
+        if tiny:
+            # Losing one pixel of radius to a reflection is significant
+            # at this scale. Recenter only compact, isolated silhouettes.
+            half = int(r+3)
+            if min(x, w-1-x, y, h-1-y) < half:
+                continue
+            window = _dark[y-half:y+half+1, x-half:x+half+1]
+            mm = cv2.moments(window, True)
+            area = mm['m00']
+            if not 1 <= area <= 5.6*r*r:
+                continue
+            if area-cv2.countNonZero(window[1:-1, 1:-1]) > half:
+                continue
+            dx, dy = mm['m10']/area-half, mm['m01']/area-half
+            if dx*dx+dy*dy > (.52*r)**2:
+                continue
+            x, y = x+round(dx), y+round(dy)
+            r = max(r, (area/np.pi)**.5)
+        small = r < SMALL_RADIUS
+        # At high exposure bright upper edges erode the measured
+        # radius. Sample slightly farther out to clear the shell.
+        wide = small or (floor_b > 200 and r < 14)
+        pad, core, ring = _disks(int(r+.5), wide)
         l, t = max(0, x-pad), max(0, y-pad)
         right, bottom = min(w, x+pad+1), min(h, y+pad+1)
         rect = np.s_[t:bottom, l:right]
         crop = np.s_[t-y+pad:bottom-y+pad, l-x+pad:right-x+pad]
-        ring = ring[crop]
-        if cv2.mean(_dark[rect], ring)[0] > 150:
+        core, ring = core[crop], ring[crop]
+        # The annulus must be largely clear on all sides. Only its
+        # bottom arc must contain carpet, so a white wall is harmless.
+        occ = cv2.mean(_dark[rect], ring)[0]
+        if occ > (62 if tiny else 104):
+            continue
+        j = y-t+int(r*(.70 if small else .28))
+        if cv2.mean(_gap[rect][j:], ring[j:])[0] < 87:
             continue
         patch = frame[rect]
-        fb, fg, fr, _ = cv2.mean(patch, ring)
-        if fb < max(35, 1.20*fg) or fr > .175*fb+3:
+        fb, fg, fr, _ = cv2.mean(patch[j:], ring[j:])
+        if fb < max(35, 1.16*fg) or fr > (.30 if small else .18)*fb+3:
             continue
-        avg, sd = cv2.meanStdDev(patch, mask=core[crop])
+        avg, sd = cv2.meanStdDev(patch, mask=core)
         b, g, red = avg[:, 0]
-        if b >= .70*fb or g >= .75*fb or red >= .60*fb:
+        if b >= .69*fb or g >= .75*fb or red >= .45*fb:
             continue
-        if sd[0,0] <= .09*fb and red < .22*b:
+        if occ > 65 and red > .27*b:
+            continue
+        # Subpixel holes blur at range. Allow less texture only on an
+        # isolated silhouette with strong contrast against the carpet.
+        texture = .045 if tiny and occ < 36 and b < .60*fb else .065
+        if small and (sd[0,0] < texture*fb or y+r >= h-1 or g < .30*b):
+            continue
+        # The individual holes can be subpixel on far balls.
+        if not tiny and not _hole_pair(_b[rect], core, b, fb, r):
             continue
         score = 2*d + .40*(y+_top)/(h+_top) - .18*abs(2*x/w-1)
         hits.append((score, x, y, r))
@@ -225,13 +321,31 @@ def _find(frame):
     return hits, ""
 
 
+def _confirm(hits):
+    # Small candidates and clipped background rings need a second frame.
+    # Never emit an old coordinate when a detection is lost.
+    w, h = _size
+    confirmed = []
+    for hit in hits:
+        _, x, y, r = hit
+        full = min(x, w-1-x, y, h-1-y) >= int(1.5*r)
+        if (r >= SMALL_RADIUS and full) or any(
+                .65*r <= pr <= 1.55*r and (x-px)**2+(y-py)**2 <= max(3, .8*r)**2
+                for _, px, py, pr in _previous):
+            confirmed.append(hit)
+    _previous[:] = hits
+    return confirmed
+
+
 def runPipeline(image, llrobot):
     global _seq
     _seq = 1 + _seq % 1000000
-    h, w = image.shape[:2]
-    packet = [7301, _seq, 0, 0, 0, 0, 0, 0]
-    if w < 80 or h < 60 or image.ndim != 3 or image.shape[2] != 3:
+    # Invalid input has no valid frame dimensions. Send no observations.
+    packet = [7401, _seq] + [0]*30
+    if image.ndim != 3 or image.shape[2] != 3 or image.shape[1] < 80 or image.shape[0] < 60:
+        _previous.clear()
         return _empty, image, packet
+    h, w = image.shape[:2]
     if _key != (w, h, WORK_WIDTH):
         _prepare(w, h)
     ww, hh = _size
@@ -240,13 +354,21 @@ def runPipeline(image, llrobot):
     if ww != w:
         frame = cv2.resize(frame, _size, dst=_small, interpolation=cv2.INTER_AREA)
     hits, note = _find(frame)
+    if note == " BLUE":
+        hits = _confirm(hits)
+    else:
+        _previous.clear()
+    # Fixed-size PythonOut. Metadata and primary angles, then up to eight
+    # normalized (x right, y down from top, diameter / image width) triples.
+    packet[2:6] = [min(8, len(hits)), w, h, int(w*3 == h*4)]
     contour = _empty
     for i, (_, x, y, r) in enumerate(sorted(hits, reverse=True)[:8]):
         cx = (x+.5)*w/ww-.5
         cy = start+(y+.5)*(h-start)/hh-.5
-        if i < 2:
-            j = 2+3*i
-            packet[j:j+3] = [float(2*cx/w-1), float(cy/h), float(2*r/ww)]
+        j = 8+3*i
+        packet[j:j+3] = [float(2*cx/w-1), float(cy/h), float(2*r/ww)]
+        if i == 0 and packet[5]:
+            packet[6:8] = _angles(cx, cy, w, h)
         center = (int(cx+.5), int(cy+.5))
         radius = max(1, int(r*w/ww+.5))
         if i == 0:
@@ -258,7 +380,9 @@ def runPipeline(image, llrobot):
         if SHOW_MASK:
             mw, mh = w//4, h//4
             image[:mh, w-mw:] = cv2.cvtColor(cv2.resize(_dark, (mw, mh)), cv2.COLOR_GRAY2BGR)
-        label = 'BB9.3 N=%d%s' % (min(8, len(hits)), note)
+        label = 'BB9.5 N=%d%s' % (packet[2], note)
+        if packet[2] and packet[5]:
+            label += ' L%+.1f U%+.1f' % (packet[6], packet[7])
         cv2.putText(image, label, (5, h-8), cv2.FONT_HERSHEY_SIMPLEX, .55, (0, 0, 0), 3)
         cv2.putText(image, label, (5, h-8), cv2.FONT_HERSHEY_SIMPLEX, .55, (0, 255, 255), 1)
     return contour, image, packet

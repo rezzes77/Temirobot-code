@@ -12,6 +12,112 @@ public final class LimelightBallsTest {
     private static double[] sample(int seq) {
         return new double[]{7301,seq,-.5,.4,.12,.3,.8,.24};
     }
+    private static double[] packet(int seq,int n) {
+        double[] p=new double[32];
+        p[0]=7401;
+        p[1]=seq;
+        p[2]=n;
+        p[3]=640;
+        p[4]=480;
+        p[5]=1;
+        if (n>0) {
+            // Independent cv2.undistortPoints values with LL3A /cal-default.
+            p[6]=14.399202623950409;
+            p[7]=5.468471189875472;
+        }
+        for (int i=0;i<n;i++) {
+            p[8+3*i]=i==0 ? -.5 : .3;
+            p[9+3*i]=i==0 ? .4 : .8;
+            p[10+3*i]=.12;
+        }
+        return p;
+    }
+    private static void inaccessible(Runnable read) {
+        try { read.run(); throw new AssertionError("sample leaked"); }
+        catch (IndexOutOfBoundsException expected) { checks++; }
+    }
+    private static void multiBall() {
+        try { new LimelightBalls(1); throw new AssertionError("unexpected slot allowed"); }
+        catch (IllegalArgumentException expected) { checks++; }
+        LimelightBalls r=new LimelightBalls(0);
+        check(r.read(0,9,1,0,1,2,true,packet(1,2))==WRONG_SLOT);
+        check(r.read(0,0,1,0,1,2,true,packet(1,2))==WAIT_NEXT);
+        check(r.count()==0 && r.diagnosticCount()==0 && !r.hasAngles());
+        double[] all=packet(2,8);
+        check(r.read(10,0,2,0,1,2,true,all)==DETECTED);
+        check(r.protocol()==7401 && r.width()==640 && r.height()==480);
+        check(r.hasAngles() && r.count()==8 && r.diagnosticCount()==8);
+        Arrays.fill(all,0);
+        check(r.x(0)==-.5 && r.y(7)==.8 && r.diameter(7)==.12);
+        check(Math.abs(r.yaw(0)-14.399202624)<1e-8 && Math.abs(r.pitch(0)-5.46847119)<1e-8);
+        check(Math.abs(r.yaw(7)+8.978877073)<1e-8 && Math.abs(r.pitch(7)+12.117042264)<1e-8);
+        inaccessible(()->r.yaw(8));
+        inaccessible(()->r.diagnosticPitch(-1));
+        check(r.read(20,0,3,0,1,2,false,packet(3,0))==CLEAR);
+        check(r.diagnosticCount()==0 && r.count()==0 && !r.hasAngles());
+        inaccessible(()->r.diagnosticX(0));
+        double[] wide=packet(4,1);
+        wide[4]=360;
+        wide[5]=wide[6]=wide[7]=0;
+        check(r.read(30,0,4,0,1,2,true,wide)==DETECTED);
+        check(!r.hasAngles() && Double.isNaN(r.yaw(0)) && Double.isNaN(r.pitch(0)));
+        check(r.read(40,0,5,0,1,2,true,sample(5))==DETECTED);
+        check(r.protocol()==7301 && r.width()==0 && r.height()==0 && !r.hasAngles());
+        check(Double.isNaN(r.diagnosticYaw(0)) && Double.isNaN(r.diagnosticPitch(0)));
+    }
+    private static void diagnosticStream() {
+        LimelightBalls r=new LimelightBalls(0);
+        check(r.read(0,0,1,0,1,2,false,packet(1,4))==INVALID_TARGET);
+        check(r.count()==0 && r.diagnosticCount()==0);
+        check(r.read(20,0,2,0,1,2,false,packet(2,4))==INVALID_TARGET);
+        check(r.count()==0 && r.diagnosticCount()==4 && r.sequence()==2 && r.hasAngles());
+        check(r.diagnosticX(0)==-.5 && r.diagnosticY(0)==.4 && r.diagnosticDiameter(3)==.12);
+        check(r.diagnosticYaw(0)>0 && r.diagnosticPitch(3)<0);
+        inaccessible(()->r.x(0));
+        inaccessible(()->r.yaw(0));
+        check(r.read(40,0,2,0,1,2,false,packet(2,4))==REPEATED);
+        check(r.diagnosticCount()==0 && r.protocol()==0 && !r.hasAngles());
+        inaccessible(()->r.diagnosticYaw(0));
+        check(r.read(240,0,3,0,1,2,false,packet(2,4))==FROZEN);
+        check(r.read(260,0,1,0,1,2,false,packet(1,4))==OUT_OF_ORDER);
+        check(r.read(280,0,4,218,1,2,false,packet(4,4))==STALE);
+        check(r.count()==0 && r.diagnosticCount()==0);
+        check(r.read(300,0,5,0,1,2,true,packet(5,4))==WAIT_NEXT);
+        check(r.count()==0 && r.diagnosticCount()==0);
+        check(r.read(320,0,6,0,1,2,true,packet(6,4))==DETECTED && r.count()==4);
+        check(r.read(340,0,7,0,1,2,false,packet(7,3))==INVALID_TARGET);
+        check(r.count()==0 && r.diagnosticCount()==3);
+        check(r.read(360,0,8,0,1,2,false,packet(8,0))==CLEAR);
+        check(r.count()==0 && r.diagnosticCount()==0);
+    }
+    private static void malformed() {
+        LimelightBalls r=new LimelightBalls();
+        check(r.read(0,9,1,0,0,0,true,packet(1,1))==WAIT_NEXT);
+        for (int i=0;i<32;i++) {
+            double[] bad=packet(2,1);
+            bad[i]=Double.NaN;
+            check(r.read(10,9,2,0,0,0,true,bad)==BAD_PACKET);
+        }
+        for (double[] change:new double[][]{
+                {2,-1},{2,2},{2,.5},{2,9},{3,79},{3,640.25},{4,4097},{4,59},
+                {5,0},{5,2},{6,14.46},{7,5.41},{8,-1.1},{9,0},{10,.51},{31,.1}}) {
+            double[] bad=packet(2,1);
+            bad[(int)change[0]]=change[1];
+            check(r.read(10,9,2,0,0,0,true,bad)==BAD_PACKET);
+        }
+        double[] empty=packet(2,0);
+        empty[6]=.01;
+        check(r.read(10,9,2,0,0,0,true,empty)==BAD_PACKET);
+        double[] wide=packet(2,1);
+        wide[4]=360;
+        wide[5]=0;
+        check(r.read(10,9,2,0,0,0,true,wide)==BAD_PACKET);
+        check(r.read(10,9,2,0,0,0,true,Arrays.copyOf(packet(2,0),8))==BAD_PACKET);
+        check(r.sequence()==1 && r.count()==0 && r.diagnosticCount()==0);
+        double[] rounded=packet(2,1);
+        rounded[7]+=.049;
+        check(r.read(10,9,2,0,0,0,true,rounded)==DETECTED);
+    }
     private static void frames() {
         LimelightBalls r=new LimelightBalls();
         check(r.read(0,9,12,10,4,6,true,sample(6))==WAIT_NEXT && r.count()==0);
@@ -72,6 +178,9 @@ public final class LimelightBallsTest {
     public static void main(String[] args) {
         frames();
         faults();
+        multiBall();
+        diagnosticStream();
+        malformed();
         System.out.println("LimelightBallsTest PASS checks="+checks);
     }
 }

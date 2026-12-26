@@ -6,5 +6,5 @@ if [[ ! -s "$script" ]]; then
   exit 1
 fi
 LC_CTYPE=UTF-8 /usr/bin/pbcopy < "$script"
-print 'Скрипт скопирован. Откройте http://limelight.local:5801 и сохраните резервную копию слота 9.'
-print 'В редактор Python SnapScript слота 9 вставьте код клавишами ⌘V. Камера пока не изменена.'
+print 'Скрипт скопирован. Откройте http://limelight.local:5801 и сохраните резервную копию выбранного слота.'
+print 'В редактор Python SnapScript слота 0 для BB9.5 вставьте код клавишами ⌘V. Камера пока не изменена.'

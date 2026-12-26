@@ -15,6 +15,13 @@ def sample(n, padding=0):
                 PythonOut=[7301, n, -.4, .5, .12, .4, .5, .22]+[0]*padding)
 
 
+def extended(seq, count=3, valid=0):
+    angles = [11.64, 1.04] if count else [0, 0]
+    targets = [k for i in range(count) for k in (-.4+.1*i, .5, .04)]
+    return dict(pID=0, ts=seq, v=valid, tl=2.5,
+                PythonOut=[7401, seq, count, 960, 720, 1]+angles+targets+[0]*(24-len(targets)))
+
+
 class MonitorTest(unittest.TestCase):
     def test_packet(self):
         for padding in (0, 24):
@@ -29,7 +36,32 @@ class MonitorTest(unittest.TestCase):
                        dict(PythonOut=[7301, 1, float('nan'), .5, .2, 0, 0, 0])]:
             self.assertIsNone(packet(dict(sample(2), **change), None))
 
-    def simulate(self, slot=9, frozen=False, connected=True):
+    def test_extended(self):
+        for count in range(9):
+            for valid in (0, 1):
+                frame = extended(2, count, valid)
+                self.assertIsNone(packet(frame, None))
+                stamp, balls = packet(frame, None, 0)
+                self.assertEqual(len(balls), count)
+                self.assertIsNone(packet(frame, stamp, 0))
+        frame = extended(3)
+        frame['PythonOut'][4:8] = [540, 0, 0, 0]
+        self.assertIn('углы недоступны', packet(frame, None, 0)[1][0])
+        frame['PythonOut'][6] = 1
+        self.assertIsNone(packet(frame, None, 0))
+        self.assertIsNone(packet(dict(extended(2), v=None), None, 0))
+        self.assertIsNone(packet(dict(extended(2), PythonOut=extended(2)['PythonOut'][:8]), None, 0))
+        for i, v in ((0, 7400), (1, 1.1), (2, 2), (2, 4), (2, 3.2), (2, 9),
+                     (3, 4097), (4, 0), (5, 0), (6, 34), (7, -40), (8, 1.1),
+                     (9, 0), (10, .51), (12, float('nan')), (31, .1)):
+            bad = extended(3)
+            bad['PythonOut'][i] = v
+            self.assertIsNone(packet(bad, None, 0), (i, v))
+        bad = extended(3, 0)
+        bad['PythonOut'][7] = .1
+        self.assertIsNone(packet(bad, None, 0))
+
+    def simulate(self, slot=9, frozen=False, connected=True, argv=(), supplier=None):
         n = 0
         def get(local, path):
             nonlocal n
@@ -38,14 +70,27 @@ class MonitorTest(unittest.TestCase):
                 return dict(hwType=7, fps=81, pipelineIndex=slot)
             self.assertEqual(path, '/results')
             n += 1
-            return {'Results': sample(1 if frozen else n, 24)}
+            seq = 1 if frozen else n
+            return {'Results': supplier(seq) if supplier else sample(seq, 24)}
 
         out = io.StringIO()
         main = monitor['main']
         with patch.dict(main.__globals__, usb=lambda: 'fixture' if connected else None, get=get), \
                 patch('time.sleep'), contextlib.redirect_stdout(out):
-            result = main()
+            result = main(argv)
         return result, out.getvalue()
+
+    def test_extended_summary(self):
+        args = ('--slot', '0')
+        result, text = self.simulate(slot=0, argv=args, supplier=extended)
+        self.assertEqual(result, 0)
+        for part in ('Слот 0', 'шаров 3', 'yaw +11.64°', 'pitch +1.04°', '#3',
+                     'SDK v=0', 'движение запрещено', '7401 обновляются'):
+            self.assertIn(part, text)
+        self.assertEqual(self.simulate(slot=9, argv=args, supplier=extended)[0], 3)
+        result, text = self.simulate(slot=0, argv=args, frozen=True, supplier=extended)
+        self.assertEqual(result, 4)
+        self.assertNotIn('шаров 3', text)
 
     def test_summary(self):
         result, text = self.simulate()

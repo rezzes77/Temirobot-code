@@ -21,7 +21,8 @@ public final class BallCheck extends DiagnosticMode {
     // The SDK's pipelineSwitch can block on USB. Never wait for it in the OpMode loop.
     private static final class Probe {
         final Limelight3A camera;
-        final LimelightBalls balls=new LimelightBalls();
+        final int slot;
+        final LimelightBalls balls;
         final ScheduledExecutorService worker=Executors.newSingleThreadScheduledExecutor();
         volatile boolean closed;
         volatile LLStatus status;
@@ -29,7 +30,11 @@ public final class BallCheck extends DiagnosticMode {
         volatile String note="Waiting for USB";
         private boolean selected;
 
-        Probe(Limelight3A camera) { this.camera=camera; }
+        Probe(Limelight3A camera, int slot) {
+            this.camera=camera;
+            this.slot=slot;
+            balls=new LimelightBalls(slot);
+        }
 
         void start() {
             camera.setPollRateHz(20);
@@ -45,7 +50,7 @@ public final class BallCheck extends DiagnosticMode {
                 if (frame==null) return;
                 if (!selected) {
                     selected=true;
-                    if (frame.getPipelineIndex()!=LimelightBalls.SLOT && !closed) {
+                    if (slot==LimelightBalls.SLOT && frame.getPipelineIndex()!=slot && !closed) {
                         note="Requesting slot 9";
                         if (!camera.pipelineSwitch(LimelightBalls.SLOT)) note="Switch failed. B then A to retry";
                     }
@@ -55,11 +60,11 @@ public final class BallCheck extends DiagnosticMode {
                 if (closed) return;
                 statusAt=System.nanoTime();
                 status=next;
-                if (status!=null && status.getPipelineIndex()==LimelightBalls.SLOT) note="Slot 9";
-                else note="Check slot. B then A to retry";
+                if (status!=null && status.getPipelineIndex()==slot) note="Slot "+slot;
+                else note="Check slot "+slot+". B to stop";
             } catch (RuntimeException error) {
                 status=null;
-                note="Status error. B then A to retry";
+                note="Status error. B to stop";
             }
         }
 
@@ -80,7 +85,8 @@ public final class BallCheck extends DiagnosticMode {
         }
         if (probe!=null) return;
         double dead=profile().deadband;
-        if (g.right_bumper || g.left_bumper || g.x || g.square || g.y || g.triangle
+        boolean readZero=g.x || g.square, selectNine=g.a || g.cross;
+        if (g.right_bumper || g.left_bumper || (readZero && selectNine) || g.y || g.triangle
                 || g.dpad_up || g.dpad_down || g.dpad_left || g.dpad_right
                 || g.left_stick_button || g.right_stick_button
                 || !(Math.abs(g.left_stick_x)<=dead && Math.abs(g.left_stick_y)<=dead
@@ -89,7 +95,7 @@ public final class BallCheck extends DiagnosticMode {
             releasedFor=-1;
             return;
         }
-        if (!g.a && !g.cross) { releasedFor=id; return; }
+        if (!selectNine && !readZero) { releasedFor=id; return; }
         if (releasedFor!=id || !running()) return;
         releasedFor=-1;
         try {
@@ -97,7 +103,7 @@ public final class BallCheck extends DiagnosticMode {
             if (camera==null) { state="Missing limelight / check FTC configuration"; return; }
             if (!running()) return;
             owner=id;
-            probe=new Probe(camera);
+            probe=new Probe(camera,readZero ? 0 : LimelightBalls.SLOT);
             probe.start();
         } catch (RuntimeException error) {
             release();
@@ -106,14 +112,14 @@ public final class BallCheck extends DiagnosticMode {
     }
 
     @Override void report() {
-        telemetry.addLine("After START release GP1. A selects slot 9. B stops polling.");
+        telemetry.addLine("Release GP1. X reads slot 0. A selects 9. B stops.");
         if (probe==null) { telemetry.addData(NAME,state); return; }
         Limelight3A camera=probe.camera;
         if (!camera.isConnected()) { telemetry.addData(NAME,"Waiting / check USB"); return; }
         LLResult r=camera.getLatestResult();
         if (r==null) { telemetry.addData(NAME,"Waiting for frame"); return; }
         int slot=r.getPipelineIndex();
-        if (slot!=LimelightBalls.SLOT) {
+        if (slot!=probe.slot) {
             telemetry.addData("Slot",slot+" / "+probe.note);
             return;
         }
@@ -128,15 +134,25 @@ public final class BallCheck extends DiagnosticMode {
         long stale=r.getStaleness();
         LimelightBalls.State result=balls.read(System.nanoTime()/1000000L,slot,r.getTimestamp(),
                 stale,capture,process,r.isValid(),r.getPythonOutput());
-        telemetry.addData("Slot 9 / 7301",result);
+        telemetry.addData("Slot "+slot+" / SDK v="+(r.isValid()?1:0),result);
         telemetry.addData("Capture / pipeline / poll age (ms)","%.1f / %.1f / %d",capture,process,stale);
-        if (result==LimelightBalls.State.BAD_PACKET) telemetry.addLine("Check SnapScript in slot 9.");
-        if (result==LimelightBalls.State.OUT_OF_ORDER) telemetry.addLine("Camera restarted? B then A.");
-        if (result==LimelightBalls.State.CLEAR || result==LimelightBalls.State.DETECTED)
-            telemetry.addData("Frame / balls",balls.sequence()+" / "+balls.count());
-        for (int i=0;i<balls.count();i++)
-            telemetry.addData("Ball "+(i+1),"X %+.2f  Y %.2f  D %.1f%% width",
-                    balls.x(i),balls.y(i),100*balls.diameter(i));
+        if (result==LimelightBalls.State.BAD_PACKET) telemetry.addLine("Check SnapScript in slot "+slot);
+        if (result==LimelightBalls.State.OUT_OF_ORDER) telemetry.addLine("Camera restarted? Stop and retry.");
+        int n=balls.diagnosticCount();
+        if (result==LimelightBalls.State.INVALID_TARGET)
+            telemetry.addLine("SDK INVALID. Preview only. No motion.");
+        if (result==LimelightBalls.State.CLEAR || n>0) {
+            telemetry.addData("Protocol / frame / balls",balls.protocol()+" / "+balls.sequence()+" / "+n);
+            if (balls.hasAngles()) telemetry.addLine("Angles in degrees. Left +, up +");
+        }
+        for (int i=0;i<n;i++) {
+            String key="Ball "+(i+1);
+            double x=balls.diagnosticX(i), y=balls.diagnosticY(i), d=balls.diagnosticDiameter(i);
+            if (balls.hasAngles())
+                telemetry.addData(key,"X %+.3f Y %.3f D %.1f%% L %+.1f U %+.1f",
+                        x,y,100*d,balls.diagnosticYaw(i),balls.diagnosticPitch(i));
+            else telemetry.addData(key,"X %+.3f Y %.3f D %.1f%%",x,y,100*d);
+        }
     }
 
     @Override void release() {
