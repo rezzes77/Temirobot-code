@@ -11,9 +11,18 @@ public final class Inputs {
         public int id=-1;
         public boolean linked, system, rb, lb, x, y, a, b, up, down, left, right;
         public double forward, strafe, turn, lt, rt;
+        // Extra FTC controls are interlocks for Duo. They never generate a motion request.
+        public double rightY;
+        public boolean stickPress, touchPress;
+        public boolean extraClear(double dead) {
+            return !stickPress && !touchPress && Math.abs(turn)<=dead && Math.abs(rightY)<=dead;
+        }
+        public boolean crewNeutral(double dead) {
+            return neutral(dead) && extraClear(dead);
+        }
         public boolean valid() {
             return linked && !system && Math.abs(forward)<=1 && Math.abs(strafe)<=1 && Math.abs(turn)<=1
-                && lt>=0 && lt<=1 && rt>=0 && rt<=1;
+                && Math.abs(rightY)<=1 && lt>=0 && lt<=1 && rt>=0 && rt<=1;
         }
         public boolean neutral(double dead) {
             return valid() && Math.abs(forward)<=dead && Math.abs(strafe)<=dead && Math.abs(turn)<=dead

@@ -150,6 +150,18 @@ public final class DuoTest implements OutputGuard.Sink,OutputGuard.Check,Session
         Pad a=new Pad(),b=new Pad();
         pad(a,1,"X"); pad(b,2,"");
         menu.apply(a,b,.08); ok(!menu.locked(),"X held at INIT");
+        for (Pad g:new Pad[]{a,b}) {
+            pad(a,1,""); menu.apply(a,b,.08);
+            pad(a,1,"X"); g.rightY=.081;
+            menu.apply(a,b,.08);
+            ok(!menu.locked() && menu.message().equals("RELEASE_STICKS_TOUCH"),"right Y at INIT");
+            g.rightY=0; menu.apply(a,b,.08);
+            ok(!menu.locked(),"releasing extra input with X held");
+            g.rightY=Double.NaN;
+            menu.apply(a,b,.08);
+            ok(!menu.locked() && !g.valid(),"corrupt axis ignored");
+            g.rightY=0;
+        }
         pad(a,1,""); menu.apply(a,b,.08);
         pad(a,1,">"); menu.apply(a,b,.08); menu.apply(a,b,.08);
         ok(menu.camera()==org.firstinspires.ftc.teamcode.config.LimelightConfig.Mode.COLORS,"one edge");

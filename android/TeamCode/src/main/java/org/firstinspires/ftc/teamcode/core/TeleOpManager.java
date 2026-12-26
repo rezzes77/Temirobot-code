@@ -65,7 +65,7 @@ public final class TeleOpManager {
         if (driver<0) {
             if (!d.linked || !o.linked || d.id<0 || o.id<0 || d.id==o.id) return wait(c,"ASSIGN_BOTH");
             if (!d.valid() || !o.valid()) return c.stop("INVALID_PAD");
-            if (!d.neutral(p.deadband) || !o.neutral(p.deadband)) return wait(c,"RELEASE_BOTH");
+            if (!d.crewNeutral(p.deadband) || !o.crewNeutral(p.deadband)) return wait(c,"RELEASE_BOTH");
             driver=d.id; operator=o.id;
         }
         if (!owners(d,o)) return c.stop("DUO_PAD_LOST");
@@ -73,6 +73,8 @@ public final class TeleOpManager {
         Pad request=new Pad();
         request.linked=true; request.id=operator;
         if (d.b || o.b) return cancel(now,dt,end,c,"CANCEL_BOTH");
+        if (!d.extraClear(p.deadband) || !o.extraClear(p.deadband))
+            return cancel(now,dt,end,c,"RELEASE_STICKS_TOUCH");
         if (manual.stage()!=Stage.RUN) {
             boolean both=d.neutral(p.deadband) && o.neutral(p.deadband);
             boolean confirm=manual.stage()==Stage.CONFIRM && aloneA(d) && aloneA(o);
@@ -186,7 +188,8 @@ public final class TeleOpManager {
         for (double power:c.wheels) if (power!=0) wheels=true;
         // Cancellation/return from an already opened stroke is supervised by the existing guard.
         if (!wheels && c.manual==Manual.NONE && c.mech.intake==0) return true;
-        if (d.b || o.b || !noSticks(o) || driveExtras(d)) return false;
+        if (d.b || o.b || !d.extraClear(p.deadband) || !o.extraClear(p.deadband)
+                || !noSticks(o) || driveExtras(d)) return false;
         if (c.manual==Manual.ARM) return d.a && o.a && aloneA(d) && aloneA(o);
         if (o.a || o.left || o.right || o.down) return false;
         if (c.manual==Manual.HOME) return d.a && aloneA(d) && o.up && !operatorAction(o);

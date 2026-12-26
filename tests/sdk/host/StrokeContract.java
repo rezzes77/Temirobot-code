@@ -24,7 +24,8 @@ import static org.firstinspires.ftc.teamcode.config.Profile.*;
  */
 public final class StrokeContract {
     enum At { INTAKE, HOME, SPIN, BEFORE_OPEN, ON_OPEN, WHILE_OPEN, ON_RETURN, END }
-    enum Loss { STOP, RADIO, GP1, GP2, SWAP, SYSTEM, CANCEL1, CANCEL2, RELEASE, WRITE, LATE, ZERO, NONE }
+    enum Loss { STOP, RADIO, GP1, GP2, SWAP, SYSTEM, CANCEL1, CANCEL2, RELEASE,
+        STICK_GP1, STICK_GP2, TOUCH, WRITE, LATE, ZERO, NONE }
     private static int runs,assertions,gates,failures;
     private final Gamepad d=new Gamepad(),o=new Gamepad();
     private final LogicalDuo mode=new LogicalDuo(this::input);
@@ -94,10 +95,13 @@ public final class StrokeContract {
         }
         // A brief cancel or release between bus writes must not be undone by holding the command.
         d.b=o.b=false;
+        d.right_stick_y=0;
+        o.right_stick_button=o.touchpad=false;
         if (ms>=1660) LifecycleFlags.stop(mode);
     }
     private boolean soft() {
-        return loss==Loss.CANCEL1 || loss==Loss.CANCEL2 || loss==Loss.RELEASE;
+        return loss==Loss.CANCEL1 || loss==Loss.CANCEL2 || loss==Loss.RELEASE
+                || loss==Loss.STICK_GP1 || loss==Loss.STICK_GP2 || loss==Loss.TOUCH;
     }
     private void trip(At here) {
         if (tripped || here!=at) return;
@@ -112,6 +116,9 @@ public final class StrokeContract {
             case CANCEL1: d.b=true;break;
             case CANCEL2: o.b=true;break;
             case RELEASE: d.a=o.left_bumper=o.right_bumper=false; break;
+            case STICK_GP1: d.right_stick_y=-.9f;break;
+            case STICK_GP2: o.right_stick_button=true;break;
+            case TOUCH: o.touchpad=true;break;
             case WRITE: throw new IllegalStateException("mock bus write");
             case LATE: mode.clock+=100;break;
             case ZERO: radio.simulateConnection(false);break;

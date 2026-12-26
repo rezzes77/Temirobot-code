@@ -35,6 +35,11 @@ public final class CrewSetup {
         if (d.b || o.b) return clear("RESET");
         if (first>=0 && (d.id!=first || o.id!=second)) return clear("PAD_CHANGED");
         if (locked) return Action.NONE;
+        if (!d.extraClear(dead) || !o.extraClear(dead)) {
+            released=false;
+            message="RELEASE_STICKS_TOUCH";
+            return Action.NONE;
+        }
         if (d.neutral(dead) && o.neutral(dead)) {
             first=d.id; second=o.id; released=true; message="GP1_X_LOCK";
             return Action.NONE;

@@ -150,7 +150,7 @@ def sdk(out):
     run("java","-ea","-Xmx72m","-XX:ActiveProcessorCount=2","-cp",str(host)+os.pathsep+actual,
         "tests.sdk.StrokeContract",host/"strokes",timeout=60)
     strokes=sorted((host/"strokes").glob("*/temirobot/*.csv"))
-    if len(strokes)!=158:
+    if len(strokes)!=200:
         raise ValueError("Incomplete injection matrix")
     for path in strokes:
         rows=read_robot([path])

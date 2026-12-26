@@ -65,6 +65,9 @@ public final class Pads {
         p.linked=p.id>=0;
         p.system=g.guide || g.back || g.start || g.ps || g.options || g.share;
         p.forward=-g.left_stick_y; p.strafe=-g.left_stick_x; p.turn=-g.right_stick_x;
+        p.rightY=g.right_stick_y;
+        p.stickPress=g.left_stick_button || g.right_stick_button;
+        p.touchPress=g.touchpad;
         p.lt=g.left_trigger; p.rt=g.right_trigger;
         p.y=g.y || g.triangle; p.x=g.x || g.square; p.a=g.a || g.cross; p.b=g.b || g.circle;
         p.rb=g.right_bumper; p.lb=g.left_bumper;

@@ -535,6 +535,39 @@ public final class HubContract {
         void tick(int n) { for (int j=0;j<n;j++) step(false); }
     }
 
+    private static void heldControls() {
+        for (int side=0;side<2;side++) for (int key=0;key<5;key++) {
+            CrewTrial t=new CrewTrial(false);
+            Gamepad g=side==0?t.d:t.o;
+            g.right_stick_y=key==0?-.6f:0;
+            g.right_stick_x=key==1?.8f:0;
+            g.left_stick_button=key==2;
+            g.right_stick_button=key==3;
+            g.touchpad=key==4;
+            Inputs.Pad snapshot=new Inputs.Pad(),live=new Inputs.Pad();
+            Pads.read(g,snapshot); Pads.live(g,live);
+            check(!snapshot.crewNeutral(.08) && !live.crewNeutral(.08),"ignored input "+key);
+            check("RELEASE_BOTH".equals(t.step(false).reason),"primed with extra stick");
+            t.d.a=t.o.a=true;t.tick(2);
+            check(t.b.writes()==0,"writes before release");
+            t.d.a=t.o.a=false;
+            g.right_stick_x=.02f;g.right_stick_y=-.02f;
+            g.left_stick_button=g.right_stick_button=g.touchpad=false;
+            check("BOTH_PRESS_A".equals(t.step(false).reason),"dead zone after extra input");
+            t.d.a=t.o.a=true;
+            check(t.step(false).manual==Command.Manual.ARM,"fresh arm");
+            t.d.a=t.o.a=false;t.tick(1);
+            t.d.right_bumper=true;t.tick(1);
+            t.d.left_stick_y=-1;t.tick(1);
+            check(t.b.wire(Role.FL).command>0,"cannot move after valid release");
+            g.right_stick_y=1;
+            check(t.step(false).reason.equals("RELEASE_STICKS_TOUCH"),"extra input did not cancel");
+            t.b.stopped();
+            g.right_stick_y=0;t.tick(3);
+            t.b.stopped();t.guard.stop("END");
+        }
+        groups++;
+    }
     private static void withTwoPads() {
         for (boolean alias:new boolean[]{false,true}) {
             CrewTrial t=new CrewTrial(alias);
@@ -914,7 +947,7 @@ public final class HubContract {
         discovery();
         namedDiscovery();
         namedDrive();
-        withTwoPads();
+        heldControls(); withTwoPads();
         manualDiscovery();
         manualControls();
         driver();

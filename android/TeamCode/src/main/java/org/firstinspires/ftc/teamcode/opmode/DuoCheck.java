@@ -39,9 +39,12 @@ public final class DuoCheck extends ReadOnlyMode {
         sim.sample(now,in);
     }
     private void showPad(String name,Inputs.Pad pad) {
-        String status=!pad.valid()?"INVALID":pad.neutral(sim.deadband())?"NEUTRAL":"INPUT";
+        String status=!pad.valid()?"INVALID":pad.crewNeutral(sim.deadband())?"NEUTRAL":
+                pad.stickPress?"STICK PRESS":pad.touchPress?"TOUCHPAD":"INPUT";
         telemetry.addData(name+" id / X Y / LT RT","%d %s %+.2f %+.2f / %.2f %.2f",
                 pad.id,status,-pad.strafe,-pad.forward,pad.lt,pad.rt);
+        if (Math.abs(pad.turn)>sim.deadband() || !(Math.abs(pad.rightY)<=sim.deadband()))
+            telemetry.addData(name+" right X Y","%+.2f %+.2f",-pad.turn,pad.rightY);
     }
     @Override void report() {
         telemetry.addLine("SIM ONLY | No motors, servo, camera or sensors");
