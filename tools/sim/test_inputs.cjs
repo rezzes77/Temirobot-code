@@ -6,7 +6,7 @@ const assert=require('node:assert/strict');
 const gunzip=require('node:zlib').gunzipSync;
 globalThis.window=globalThis;
 globalThis.document={documentElement:{dataset:{engine:'offline'}}};
-for(const f of ['base','examples','replay','season','study','navigation','reader','demo','marks']) require('../../sim/'+f+'.js');
+for(const f of ['base','examples','replay','season','study','navigation','reader','demo','marks','crew-demo']) require('../../sim/'+f+'.js');
 const {reader:R,replay:Q,marks:M}=Temi;
 const root=path.resolve(__dirname,'../..');
 const read=p=>fs.readFileSync(path.join(root,p),'utf8');
@@ -14,6 +14,32 @@ let count=0;
 const check=(v,why)=>{assert.ok(v,why);count++;};
 function rejects(fn) {assert.throws(fn);count++;}
 
+function lessons() {
+  check(TEMIROBOT_CREW.length===6);
+  let n=0;
+  for(const {code,trace,csv} of TEMIROBOT_CREW) {
+    const log=gunzip(Buffer.from(csv,'base64')).toString('ascii');
+    const run=[...R.parse(log).values()][0];
+    check(R.summary(run).nature==='closed' && run.id.startsWith('SIM_CREW_'));
+    check(trace.format==='CL1' && code.split('\n').length===trace.frames.length);
+    check(trace.frames.at(-1).stopped && trace.frames.at(-1).power.every(x=>x===0));
+    let time=-1;
+    for(const f of trace.frames) {
+      n++;
+      check(time<=f.time && f.time<=119500);
+      check(f.power.length===7 && f.power.every(x=>Number.isInteger(x) && Math.abs(x)<=1000));
+      check(f.targets.length===(f.seen<0?0:Math.min(4,f.seen)) && (f.age>=0)===(f.seen>=0));
+      check(f.objects.filter(t=>t[2]===1).length===f.inside && f.inside<=4);
+      check(f.objects.filter(t=>t[2]===2).length===f.tray && f.objects.length===6);
+      check(f.count>=-1 && f.count<=4 && f.known===(f.count>=0));
+      check(f.power.slice(0,4).every(x=>!x || f.drive));
+      check(f.power.slice(5).every(x=>!x || (f.consent && f.gate)));
+      if(f.stopped) check(f.targets.length===0 && !f.consent && !f.gate && !f.drive);
+      time=f.time;
+    }
+  }
+  console.log('Duo offline lessons PASS',n,'steps including INIT');
+}
 function logs() {
   const {duo,robot,health}=TEMIROBOT_DEMO;
   check(health===read('data/demo/health.csv').replace(/\r\n/g,'\n'));
@@ -171,6 +197,6 @@ function charts() {
   for(const [i,r] of TEMIROBOT_NAV.track.entries()) check(r[0]===100*i && r.length===14 && r.every(Number.isFinite));
 }
 (async()=>{
-  logs();replays();await labels();charts();
+  lessons();logs();replays();await labels();charts();
   console.log('Board input contracts PASS',count,'checks');
 })().catch(err=>{console.error(err);process.exitCode=1;});

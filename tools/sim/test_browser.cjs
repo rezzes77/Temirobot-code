@@ -211,6 +211,83 @@ exercise(async({page,temp,base,file,root})=>{
   await has('#log-sample',/DEADLINE_OR_GAP/);
   console.log('Log replay, 15/39/54 columns, dropout, performance, truncated and failed STOP PASS');
 
+  await tab('crew');await has('#duo-reason',/COLLECT/);
+  assert.equal(await text('#duo-inside'),'1');
+  assert.equal(await text('#duo-op'),'?');
+  const exerciseDuo=await page.evaluate(async()=>{
+    const headers={'Content-Type':'text/plain','X-Temirobot-Practice':'yes'};
+    let steps=0;
+    for (const {code,trace,csv} of TEMIROBOT_CREW) {
+      const post=s=>fetch('/api/crew'+s,{method:'POST',headers,body:code});
+      const actual=await (await post('')).json();
+      if(JSON.stringify(actual)!==JSON.stringify(trace)) throw Error('Duo desktop and file differ');
+      const text=await (await post('/csv')).text();
+      const bundled=await Temi.replay.bundled(csv).text();
+      if(bundled!==text.replace(/\r\n/g,'\n')) throw Error('Stored Duo log differs');
+      const run=[...Temi.reader.parse(text).values()][0];
+      if(!run.id.startsWith('SIM_CREW_') || Temi.reader.summary(run).nature!=='closed') throw Error('Duo log');
+      steps+=trace.frames.length;
+    }
+    return steps;
+  });
+  assert.equal(exerciseDuo,100);
+  const local=async(code,route='')=>fetch(base+'api/crew'+route,{method:'POST',headers:{
+    'Content-Type':'text/plain','Origin':base.slice(0,-1),'X-Temirobot-Practice':'yes'},body:code});
+  for(const code of ['CL1\nS','CL1\nI 4 0\nS\nT 9000 17 0 101 20','CL1\nI 4 0\nS\nSTOP\nSTOP']) {
+    const res=await local(code);assert.equal(res.status,400);await res.text();
+  }
+  const practice=async (what,expect)=>{
+    const before=await at('#duo-at').inputValue();
+    await click('#duo-'+what);
+    await page.waitForFunction(last=>document.querySelector('#duo-at').value!==last ||
+        !document.querySelector('#duo-error').hidden,before);
+    await gone('#duo-error');
+    if(expect) await has('#duo-reason',expect);
+  };
+  await click('#duo-guide');await has('#dialog-body',/геймпада/);await click('#dialog-close');
+  await click('#duo-first');await has('#duo-reason',/GP1_X_LOCK/);
+  await click('#duo-next');await has('#duo-mode',/Цвета/);
+  await choose('#duo-pick','1');await has('#duo-reason',/CANCEL_BOTH/);
+  await choose('#duo-pick','2');await has('#duo-view',/отключена/);
+  await click('#duo-last');await has('#duo-reason',/PAD_CHANGED/);
+  await choose('#duo-pick','3');await has('#duo-reason',/GATE_COMMAND/);await has('#duo-tray',/1/);
+  await choose('#duo-pick','4');await has('#duo-hint',/Задержка/);
+  await choose('#duo-pick','5');await has('#duo-hint',/500 мс/);
+  await click('#duo-reset');await has('#duo-reason',/GP1_X_LOCK/);
+  assert.equal(await at('#duo-start').isEnabled(),false);
+  await click('#duo-p1-512');await practice('step',/RELEASE_BOTH/);
+  await practice('release');await click('#duo-p1-4');await practice('step',/LOCKED/);
+  await practice('start',/BOTH_PRESS_A/);
+  await click('#duo-p1-1');await click('#duo-p2-1');await practice('step',/RELEASE_ALL/);
+  await practice('release',/CONTROL/);
+  await click('#duo-p2-128');await practice('step',/COUNT_CONFIRMED/);
+  await practice('release',/CONTROL/);
+  await click('#duo-p1-16');await practice('step',/CONTROL/);
+  await selectRange('#duo-y',100);await choose('#duo-dt','600');
+  await click('#duo-p2-16');await practice('step',/COLLECT/);
+  assert.equal(await text('#duo-inside'),'1');assert.equal(await text('#duo-op'),'?');
+  await choose('#duo-issue','USB');await practice('fault');await has('#duo-view',/отключена/);
+  await practice('release',/CONTROL/);
+  await click('#duo-p2-128');await practice('step',/COUNT_CONFIRMED/);
+  await has('#duo-load',/расходится/);
+  await practice('stop',/STOP/);
+  const history=await download('#duo-save','driver.cl1');
+  assert.equal(history.split('\n').at(-1),'STOP');
+  const crewCsv=await download('#duo-csv','driver.csv');
+  assert.match(crewCsv,/SIM_CREW_/);assert.match(crewCsv,/,CLOSED,STOP,/);
+  await click('#duo-reset');await at('#duo-source').setInputFiles(path.join(temp,'driver.cl1'));
+  await changed('duo-reason','STOP');
+  await at('#duo-source').setInputFiles(asset('test.cl1','bad input','text/plain'));
+  await shown('#duo-error');await has('#duo-reason',/STOP/);
+  await click('#duo-open');await shown('#log');await has('#log-info',/Синтетический пример/);
+  await has('#log-info',/SIM_CREW_/);
+  await at('#log-file').setInputFiles(path.join(temp,'driver.csv'));
+  await changed('log-info','driver.csv');await has('#log-info',/Синтетический пример/);
+  await tab('crew');await click('#duo-prev');await practice('release',/CONTROL/);
+  await choose('#duo-issue','PAD2');await practice('fault',/PAD_CHANGED/);
+  await choose('#duo-pick','0');
+  console.log('Duo 6 lessons, 100 frames, gating, mock USB, mismatch, PAD2, CL1 branch/reload, CSV log PASS');
+
   await tab('labels');
   const dir=path.join(root,'data/vision/season');
   const images=['clear_00_0.png','empty_02_0.png'].map(n=>path.join(dir,n));
@@ -262,7 +339,7 @@ exercise(async({page,temp,base,file,root})=>{
 
   for(const [width,height] of [[320,700],[390,844],[768,980],[921,700],[1024,768],[1280,720],[1366,840],[1440,900]]) {
     await page.setViewportSize({width,height});
-    for(const key of ['match','runs','season','navigation','log','labels']) {
+    for(const key of ['match','crew','runs','season','navigation','log','labels']) {
       await tab(key);await sheet();
       if(key==='match') {
         await click('#layers');await shown('#layer-box');await page.keyboard.press('Escape');await gone('#layer-box');
@@ -273,7 +350,7 @@ exercise(async({page,temp,base,file,root})=>{
       }
     }
   }
-  console.log('48 layout checks PASS');
+  console.log('56 layout checks PASS');
   await page.goto(file);
   await verifyGame();await has('#connection',/Офлайн/);
   await click('#inspect-lens');await has('#dialog-body',/ID 34/);await click('#dialog-close');
@@ -285,6 +362,15 @@ exercise(async({page,temp,base,file,root})=>{
   await tab('runs');await choose('#run-mode','fault');await choose('#run-bucket','CAMERA');
   await click('#run-summary .btn');await has('#dialog-title',/другой пример/);await click('#dialog .primary');
   await shown('#match');await verifyGame();await has('#frame-mode',/Связи нет/);
+  await tab('crew');await has('#duo-reason',/COLLECT/);
+  assert.equal(await at('#duo-step').isEnabled(),false);
+  await choose('#duo-pick','3');await has('#duo-reason',/GATE_COMMAND/);
+  await click('#duo-last');await has('#duo-reason',/STOP/);
+  assert.equal(await at('#duo-file').isEnabled(),false);
+  assert.equal(await at('#duo-reset').isEnabled(),false);
+  assert.equal(await at('#duo-open').isEnabled(),true);
+  const savedLesson=await download('#duo-csv','offline.csv');assert.match(savedLesson,/,CLOSED,STOP,/);
+  await click('#duo-open');await shown('#log');await has('#log-info',/SIM_CREW_/);
   console.log('Offline examples, custom import and fallback PASS');
   await page.goto(base);await verifyGame();
   await click('#close-app');await click('#dialog .primary');await changed('dialog-title','остановлен');

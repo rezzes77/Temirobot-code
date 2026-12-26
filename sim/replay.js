@@ -126,15 +126,18 @@
     Object.defineProperty(g,'locations',{value:locations,enumerable:false});
     return g;
   }
+  function bundled(encoded) {
+    if (typeof DecompressionStream==='undefined') throw new Error('Откройте повтор в современном браузере или запустите Java-симулятор.');
+    const zipped=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
+    const stream=new Blob([zipped]).stream().pipeThrough(new DecompressionStream('gzip'));
+    return new Response(stream);
+  }
   async function example(a) {
     const encoded=samples[sampleIndex(a)];
     if (!encoded) throw new Error('Для нового сценария запустите Start.command или Start.cmd.');
-    if (typeof DecompressionStream==='undefined') throw new Error('Откройте повтор в современном браузере или запустите Java-симулятор.');
-    const zipped=Uint8Array.from(atob(encoded[7]),c=>c.charCodeAt(0));
-    const stream=new Blob([zipped]).stream().pipeThrough(new DecompressionStream('gzip'));
-    const g=await new Response(stream).json();
+    const g=await bundled(encoded[7]).json();
     ensure(g.result.trace===encoded[6] && key(makeKey(g))===key(a));
     return g;
   }
-  T.replay={ensure,validate,validateKey,example,enumList,sampleIndex,makeKey};
+  T.replay={ensure,validate,validateKey,bundled,example,enumList,sampleIndex,makeKey};
 })();

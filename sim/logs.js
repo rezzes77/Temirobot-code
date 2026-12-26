@@ -251,7 +251,8 @@
   }
   function selectRun() {
     stop();run=runs.get($('log-run').value);summary=reader.summary(run);showProblems=false;eventOffset=idx=0;
-    $('log-info').textContent=(demo?'Синтетический пример':'Локальный файл')+' · '+filename+' · '+run.profile+' · '+run.phase;
+    const source=demo?'Синтетический пример':run.id.startsWith('SIM_')?'Локальный файл · Синтетический пример':'Локальный файл';
+    $('log-info').textContent=source+' · '+filename+' · '+run.profile+' · '+run.phase;
     $('log-slide').max=run.rows.length-1;
     $('log-play').disabled=$('log-slide').disabled=run.rows.length<2;
     const types=run.profiled?Object.keys(channels):run.extended?regular:['supply','tps','loop','frames','cargo'];
@@ -263,6 +264,7 @@
   }
   function load(text,name,synthetic) {
     const parsed=reader.parse(text);
+    serial++;
     stop(); runs=parsed;filename=name;demo=synthetic;
     $('log-run').replaceChildren(...[...runs.keys()].map(k=>option(k,k)));
     $('log-channel').replaceChildren();

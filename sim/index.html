@@ -11,6 +11,7 @@
   <link rel="icon" href="mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="board.css">
   <link rel="stylesheet" href="analysis.css">
+  <link rel="stylesheet" href="crew.css">
   <script defer src="base.js"></script>
   <script defer src="examples.js"></script>
   <script defer src="season.js"></script>
@@ -25,6 +26,8 @@
   <script defer src="logs.js"></script>
   <script defer src="marks.js"></script>
   <script defer src="labels.js"></script>
+  <script defer src="crew-demo.js"></script>
+  <script defer src="crew.js"></script>
   <script defer src="boot.js"></script>
 </head>
 <body>
@@ -39,6 +42,7 @@
       </h1>
       <nav aria-label="Рабочие разделы" id="pages">
         <a href="#match" aria-current="page"><i data-i="field"></i>Матч</a>
+        <a href="#crew"><i data-i="duo"></i>Duo</a>
         <a href="#runs"><i data-i="compare"></i>Серии</a>
         <a href="#season"><i data-i="cup"></i>Сезон</a>
         <a href="#navigation"><i data-i="route"></i>Навигация</a>
@@ -178,6 +182,7 @@
       </aside>
       </div>
     </section>
+    <section id="crew" class="view sheet wrap" aria-label="Водители T5" hidden></section>
     <section id="runs" class="view sheet wrap" hidden></section>
     <section id="season" class="view sheet wrap" hidden></section>
     <section id="navigation" class="view sheet wrap" hidden></section>

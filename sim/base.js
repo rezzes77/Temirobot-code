@@ -18,6 +18,7 @@
     return el;
   };
   const glyphs = {
+    duo: 'M8 6h8c3 0 4 2 5 5l1 6c0 3-2 4-4 2l-3-3H9l-3 3c-2 2-4 1-4-2l1-6c1-3 2-5 5-5zM6 11h4M8 9v4m7-2h.2M18 9h.2',
     field: 'M3 3h18v18H3zM3 12h18M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0M9 3v3h6V3m-6 18v-3h6v3',
     compare: 'M3 4v16h18M7 16V9m5 7V4m5 12v-5',
     cup: 'M7 3h10v5c0 4-2 7-5 7s-5-3-5-7zM7 5H3c0 4 1 6 5 6m9-6h4c0 4-1 6-5 6m-4 4v5m-4 1h8',

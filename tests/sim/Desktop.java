@@ -16,7 +16,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.Set;
 
-/** Local practice tool only. No filesystem API, uploads, robot connection, credentials or remote assets. */
+/** Local practice only. No filesystem API, robot connection, credentials or remote assets. */
 public final class Desktop {
     private final HttpServer server;
     private final String host,origin;
@@ -72,6 +72,34 @@ public final class Desktop {
     private static void text(HttpExchange e,int code,String message) throws IOException {
         reply(e,code,"text/plain; charset=utf-8",message.getBytes(StandardCharsets.UTF_8));
     }
+    private void practice(HttpExchange e,boolean csv) throws IOException {
+        Headers h=e.getRequestHeaders();
+        if (!"POST".equals(e.getRequestMethod()) || !"yes".equals(h.getFirst("X-Temirobot-Practice"))
+                || !origin.equals(h.getFirst("Origin")) || !"text/plain".equals(h.getFirst("Content-Type"))) {
+            text(e,403,"Local practice only"); return;
+        }
+        try {
+            int n=Integer.parseInt(h.getFirst("Content-Length"));
+            if (n<3 || n>CrewLab.BYTES) { text(e,413,"Practice history size"); return; }
+            byte[] raw=new byte[n];
+            try (InputStream in=e.getRequestBody()) {
+                for (int pos=0;pos<n;) {
+                    int read=in.read(raw,pos,n-pos);
+                    if (read<=0) { text(e,400,"Incomplete history"); return; }
+                    pos+=read;
+                }
+            }
+            String code=new String(raw,StandardCharsets.US_ASCII);
+            String result=csv?CrewLab.export(code):CrewLab.render(code);
+            reply(e,200,csv?"text/csv; charset=utf-8":"application/json; charset=utf-8",
+                    result.getBytes(StandardCharsets.UTF_8));
+        } catch (IllegalArgumentException bad) {
+            text(e,400,"Invalid practice history");
+        } catch (RuntimeException|AssertionError bug) {
+            bug.printStackTrace(System.err);
+            text(e,500,"Practice invariant failed");
+        }
+    }
     private void handle(HttpExchange e) throws IOException {
         try {
             Headers h=e.getRequestHeaders();
@@ -86,6 +114,9 @@ public final class Desktop {
                 text(e,200,"Stopped");
                 Thread exit=new Thread(()->server.stop(1),"temirobot-exit");
                 exit.setDaemon(false); exit.start(); return;
+            }
+            if (path.equals("/api/crew") || path.equals("/api/crew/csv")) {
+                practice(e,path.endsWith("/csv")); return;
             }
             if (!e.getRequestMethod().equals("GET")) { text(e,405,"GET only"); return; }
             if (path.startsWith("/api/run/")) {

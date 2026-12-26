@@ -1,0 +1,114 @@
+/* Two digital controllers and a compact view of the practice floor. */
+#crew { max-width:1450px; padding-top:20px }
+.duo-timeline,.duo-scrub,.duo-send,.duo-now,.duo-issues,.duo-sticks,.duo-axis,.duo-split,.duo-columns,.duo-pad {
+  display:grid; align-items:center; gap:var(--gap); min-width:0
+}
+.duo-timeline { grid-template-columns:minmax(220px,.91fr) minmax(320px,2fr) auto }
+.duo-timeline select,.duo-issues select,.duo-send select { margin:0; min-height:42px }
+.duo-scrub { grid-template-columns:auto auto minmax(40px,1fr) 5.5em auto auto; gap:6px }
+#duo-last svg { transform:rotate(180deg) }
+#crew input[type=range] { width:100%; min-width:0; accent-color:var(--teal); margin:0; min-height:28px }
+#crew input:disabled,#crew button:disabled,#crew select:disabled { cursor:default }
+#duo-step-no { text-align:center; font:600 14px var(--mono) }
+.duo-now { grid-template-columns:auto 1fr auto; color:#e6f1ef; border-radius:var(--radius);
+  background:#223539; padding:11px 18px; font-size:14px }
+#duo-time { color:var(--gold); font:600 17px var(--mono); min-width:5.3em }
+#duo-action { font:540 14px/1.45 var(--mono); overflow-wrap:anywhere }
+#duo-status { color:#b5d9d2; font-size:14px }
+.duo-columns { grid-template-columns:minmax(232px,.89fr) minmax(486px,2fr) minmax(260px,1.1fr); align-items:start }
+.duo-columns>*,.duo-columns .block,.duo-columns .block>*,.duo-device,.duo-count>* { min-width:0 }
+.duo-columns .block { padding:clamp(14px,1.4vw,21px); gap:14px }
+.duo-floor { color:#d4e4e3; background:#14292e; overflow:hidden; border-radius:var(--panel); text-align:center }
+#duo-lane { width:100%; height:clamp(410px,43vw,574px); margin-top:6px }
+.duo-floor figcaption { padding:6px 4px 17px; font-size:14px; font-weight:530 }
+.duo-jump,.duo-jumps { display:none }
+#duo-call { background:#ebf5f1; border-left:4px solid var(--teal); border-radius:2px 8px 8px 2px; padding:11px 14px }
+#duo-reason { font:640 14px var(--mono); color:var(--teal); overflow-wrap:anywhere }
+#duo-hint { font-size:15px; margin-top:3px; line-height:1.45; min-height:2.9em }
+#duo-call.warn { background:#fff1ee; border-color:var(--danger) }
+#duo-call.warn strong,.duo-count .mismatch { color:var(--danger) }
+.duo-split { grid-template-columns:1fr 1fr; gap:28px; position:relative }
+.duo-split:before { content:""; width:1px; background:var(--soft); position:absolute; height:100%; left:50% }
+.duo-device .note { display:block; margin-top:10px; font-size:13px; text-align:center; min-height:1.5em }
+.duo-device .row { margin:1px 0 10px }
+.duo-id { color:var(--sub); font:600 14px var(--mono) }
+.duo-pad { grid-template-columns:repeat(4,1fr); gap:7px }
+.duo-key { min-height:40px; font-size:16px; font-weight:650; border:1px solid #c8d4d3; border-radius:8px;
+  background:#fafbfb; box-shadow:inset 0 -2px 0 #1726290d }
+.duo-key:nth-child(n+5):nth-child(-n+8) { border-radius:22px }
+.duo-key:nth-child(n+9) { font-size:21px; font-weight:520 }
+#crew .duo-key[aria-pressed=true] { color:var(--ink); background:var(--gold); border-color:#bf8a00;
+  box-shadow:inset 0 -3px 0 #4728001a; opacity:1 }
+.duo-key[data-mask="2"] { color:var(--danger) }
+.duo-sticks { grid-template-columns:1fr auto; border-block:1px solid var(--soft); padding-block:10px }
+.duo-sticks .stack { gap:4px }
+.duo-axis { grid-template-columns:68px 1fr 52px; gap:8px }
+.duo-axis output { font:560 14px var(--mono); text-align:right }
+.duo-send { grid-template-columns:92px 1fr auto auto; gap:7px }
+.duo-send .btn { padding-inline:11px; font-size:14px; min-height:42px }
+.duo-send:has(#duo-start:not([hidden])) { grid-template-columns:1fr 1fr 1fr }
+.duo-send:has(#duo-start:not([hidden])) :is(#duo-dt,#duo-stop) { display:none }
+#duo-pending { font:530 13px var(--mono); overflow-wrap:anywhere }
+.duo-mode-note { color:var(--amber); font-size:13px; font-weight:570 }
+.duo-stop { background:#ad303c; color:white }
+#duo-mode-description { font-size:14px }
+.duo-issues { grid-template-columns:1fr auto; gap:8px }
+.duo-count { display:grid; grid-template-columns:1fr 1fr; gap:12px }
+.duo-count dt { font-size:14px; color:var(--sub) }
+.duo-count dd { font:620 27px/1.28 var(--mono); color:var(--ink); margin-top:1px }
+#duo-inside { color:var(--teal) }
+.duo-columns .info-grid>div { gap:10px; flex-wrap:wrap }
+.duo-columns .info-grid dd { font-size:14px; max-width:100%; overflow-wrap:anywhere }
+.duo-monitor .duo-vision { background:#172c30; color:#e9f5f4; gap:9px; border:0 }
+#duo-lens { width:100%; aspect-ratio:4/3; height:auto; border-radius:7px; border:1px solid #445b60 }
+#duo-view,#duo-cam { color:#c6e3df; font-size:14px; line-height:1.35 }
+@media (hover:hover) {
+  .duo-key:not(:disabled):hover { background:#e3efee; border-color:#7c9995 }
+  #crew .duo-stop:not(:disabled):hover { background:#89252f }
+}
+@media(min-width:921px) and (max-width:1190px) {
+  nav svg { display:none }
+  nav { gap:10px }
+}
+@media(min-width:740px) and (max-width:835px) {
+  #connection { display:none }
+  nav { gap:4px }
+}
+@media(max-width:1130px) {
+  .duo-jumps { display:flex; gap:18px; flex-wrap:wrap }
+  .duo-jump { display:inline-flex; font-weight:600; min-height:42px }
+  .duo-floor .duo-jump { color:#c2ede0; display:flex; margin:auto }
+  .duo-columns { grid-template-columns:minmax(222px,.8fr) minmax(450px,1.6fr) }
+  .duo-monitor { grid-column:1/-1; grid-template-columns:1fr 1fr }
+  .duo-timeline { grid-template-columns:1fr auto }
+  .duo-scrub { grid-row:2; grid-column:1/-1 }
+  #duo-lane { height:500px }
+}
+@media(max-width:755px) {
+  .duo-columns { grid-template-columns:minmax(0,1fr) }
+  .duo-columns>.stack:nth-child(2) { grid-row:1 }
+  .duo-left { grid-template-columns:1fr 1fr }
+  #duo-lane { height:405px }
+  .duo-now { grid-template-columns:auto 1fr; gap:6px }
+  #duo-action { grid-row:2; grid-column:1/-1 }
+  #duo-status { text-align:right }
+  .duo-key { min-height:44px }
+}
+@media(max-width:550px) {
+  .duo-timeline,.duo-left,.duo-monitor { grid-template-columns:minmax(0,1fr) }
+  .duo-timeline .actions { grid-row:3; justify-content:space-between }
+  .duo-scrub { grid-template-columns:auto auto minmax(0,1fr) auto auto }
+  .duo-scrub input { grid-row:2; grid-column:1/-1 }
+  .duo-send,.duo-send:has(#duo-start:not([hidden])) { grid-template-columns:1fr 1fr }
+  .duo-send:has(#duo-start:not([hidden])) #duo-release { grid-column:1/-1 }
+  .duo-sticks { grid-template-columns:minmax(0,1fr); gap:4px }
+  .duo-sticks .btn { justify-self:end }
+  .duo-issues { grid-template-columns:minmax(0,1fr) }
+  .duo-split { grid-template-columns:1fr; gap:15px }
+  .duo-split:before { display:none }
+  .duo-device .note { margin-top:6px }
+  .duo-send .btn { padding-inline:5px }
+  #duo-lane { height:450px }
+  .duo-now { padding-inline:12px }
+  .duo-count dt { overflow-wrap:anywhere }
+}

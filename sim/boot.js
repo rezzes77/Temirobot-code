@@ -2,7 +2,7 @@
   'use strict';
   const { $, $$, e, btn, icon, desktop, modules, match, modal, close, notify }=window.Temi;
   for (const part of $$('[data-i]')) part.replaceWith(icon(part.dataset.i));
-  const sectionNames={match:'Матч',runs:'Серии',season:'Сезон',navigation:'Навигация',log:'Журнал',labels:'Разметка'};
+  const sectionNames={match:'Матч',crew:'Duo',runs:'Серии',season:'Сезон',navigation:'Навигация',log:'Журнал',labels:'Разметка'};
   let page;
   function menu(isOpen) {
     $('pages').classList.toggle('open',isOpen);
@@ -70,6 +70,7 @@
     e('p',null,'Пробел запускает и приостанавливает повтор. Стрелки смещают время на секунду, с Shift — на один кадр. Home и End переходят к старту и итогу. Escape закрывает окно.'),
     e('p',null,'Нажмите на счёт для разбора очков и раскладки 56 мячей. Нажмите на изображение камеры для просмотра координат. Выберите событие для перехода к нему на поле. «Сохранить» выгружает весь повтор в JSON.'),
     e('h3',null,'Данные с тренировки'),
+    e('p',null,'В Duo разбирайте нажатия обоих водителей по шагам. Запуск через Java позволяет продолжить урок с любого шага, отключить виртуальный датчик и открыть журнал модели.'),
     e('p',null,'«Журнал» открывает CSV с контроллера, «Разметка» готовит метки для снимков. Файлы читаются в браузере. Перед закрытием страницы сохраните разметку.'),
     btn('Выбрать повтор',()=>{close(); if(page!=='match') { location.hash='match'; window.setTimeout(match.showLibrary,100); } else match.showLibrary();},'btn primary','library'));
   window.addEventListener('hashchange',visit);

@@ -1,6 +1,6 @@
 """Self-contained Java practice board and deterministic experiments. Standard library only."""
 import argparse
-from base64 import b64encode
+from base64 import b64decode, b64encode
 from pathlib import Path
 import gzip
 from hashlib import sha256
@@ -19,6 +19,7 @@ WORK = ROOT / ".verify"
 JAVA = ROOT / "android/TeamCode/src/main/java"
 SAMPLE = BOARD / "examples.js"
 DEMOS = BOARD / "demo.js"
+CREW = BOARD / "crew-demo.js"
 JAR = WORK / "Temirobot-Simulator.jar"
 EXEC = ["java", "-ea", "-XX:ActiveProcessorCount=2", "-XX:+UseSerialGC", "-Xms24m", "-Xmx88m"]
 ASSET = re.compile(r"[a-z0-9_-]+\.(js|html|css|svg|woff2)")
@@ -48,8 +49,10 @@ def build_jar(classes, destination):
     markup = (BOARD / "index.html").read_text(encoding="utf-8")
     assets = {path for path in re.findall(r'(?:src|href)="([^"]+)"', markup) if not path.startswith("#")}
     require(assets == set(names) - {"index.html"}, "sim asset mismatch "+str(assets ^ (set(names)-{"index.html"})))
-    require({"examples.js", "season.js", "navigation.js", "study.js", "demo.js", "boot.js"} <= assets, "missing assets")
+    require({"examples.js", "season.js", "navigation.js", "study.js", "demo.js", "crew.js",
+             "crew.css", "crew-demo.js", "boot.js"} <= assets, "missing assets")
     demonstrations(check=True)
+    crew_examples(classes, check=True)
     dest = destination.resolve()
     require(dest.suffix.lower() == ".jar" and (dest == JAR.resolve() or not dest.exists()), "choose a new jar")
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -94,6 +97,38 @@ def demonstrations(check):
         require(DEMOS.read_text(encoding="ascii") == src, "changed bundled log")
     else:
         DEMOS.write_text(src, encoding="ascii")
+
+
+def crew_examples(classes, check):
+    result = subprocess.check_output([*EXEC, "-cp", classes, "tests.sim.CrewLabTest", "lessons"], cwd=ROOT)
+    text = result.decode("ascii").replace("\r\n", "\n")
+    prefix = "window.TEMIROBOT_CREW="
+    require(text.startswith(prefix) and text.endswith("];\n"), "bad Duo asset")
+    lessons = json.loads(text[len(prefix):-2])
+    logs = subprocess.check_output([*EXEC, "-cp", classes, "tests.sim.CrewLabTest", "logs"], cwd=ROOT)
+    logs = [v.replace(b"\\n", b"\n") for v in logs.splitlines()]
+    require(len(logs) == len(lessons) == 6, "lesson count")
+    for lesson, raw in zip(lessons, logs):
+        trace = lesson["trace"]
+        frames = trace["frames"]
+        require(len(frames) == len(lesson["code"].splitlines()) and trace["format"] == "CL1", "lesson format")
+        require(frames[-1]["stopped"] and not any(frames[-1]["power"]), "Duo stop")
+        require(b"\nSIM_CREW_" in raw and b",CLOSED," in raw and len(raw) < 2_000_000, "lesson log")
+        if not check:
+            data = bytearray(gzip.compress(raw, compresslevel=6, mtime=0))
+            data[9] = 255
+            lesson["csv"] = b64encode(data).decode("ascii")
+    if check:
+        text = CREW.read_text(encoding="ascii")
+        require(text.startswith(prefix) and text.endswith("];\n"), "invalid bundled lessons")
+        prior = json.loads(text[len(prefix):-2])
+        require(len(prior) == len(lessons), "missing lessons")
+        for item, raw in zip(prior, logs):
+            require(gzip.decompress(b64decode(item.pop("csv"))) == raw, "changed lesson log")
+        require(prior == lessons, "stale Duo lessons")
+    else:
+        CREW.write_text(prefix + json.dumps(lessons, separators=(",", ":")) + ";\n", encoding="ascii")
+    print("Duo lessons PASS", len(lessons))
 
 
 def check_trace(raw, key):
@@ -171,7 +206,6 @@ def examples(classes, temp, check):
         samples.append([*key, digest, b64encode(data).decode("ascii")])
     prefix = "// Generated virtual replays. No camera recordings.\nwindow.TEMIROBOT_EXAMPLES="
     if check:
-        from base64 import b64decode
         text = SAMPLE.read_text(encoding="ascii")
         require(text.startswith(prefix), "example wrapper")
         previous = json.loads(text[len(prefix):].rstrip(";\n"))
@@ -200,7 +234,7 @@ def compare_quick(path):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("target", choices=["jar", "examples", "check", "full", "quick", "run", "demos"])
+    p.add_argument("target", choices=["jar", "examples", "check", "full", "quick", "run", "demos", "crew"])
     p.add_argument("--output", type=Path, help="new output JAR or CSV.gz file")
     args = p.parse_args()
     if args.target == "demos":
@@ -214,6 +248,8 @@ def main():
         temp = Path(directory)
         classes = temp / "classes"
         compile_sources(classes)
+        if args.target in ("crew", "examples"):
+            crew_examples(classes, check=False)
         if args.target in ("examples", "check"):
             examples(classes, temp, args.target == "check")
         if args.target in ("full", "quick", "check"):
