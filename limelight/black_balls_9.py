@@ -1,15 +1,14 @@
-"""Temirobot • LL3A • slot 9, Python SnapScript. Upright BGR view of blue carpet."""
+"""Temirobot BB9.2 - LL3A slot 9, Python SnapScript. Upright BGR view of blue carpet."""
 import cv2
 import numpy as np
 
 # Paste this entire file into the Limelight. No file, clock or network access.
 WORK_WIDTH = 320
-MAX_BGR = (163, 112, 116)
-BLUE_GAP = 67             # upper bound on the adaptive B - R threshold
+BLUE_GAP = 67             # upper bound on carpet B - R threshold
 MIN_CONTRAST = 19
-MIN_DIAMETER = .026       # fraction of image width
+MIN_DIAMETER = .036       # fraction of image width; reject small background details
 MAX_DIAMETER = .39
-DRAW = True               # disable both circles for timing without overlay
+DRAW = True               # set False for timing without the BB9.2 overlay
 MAX_CONTOURS = 48
 MAX_CHECKS = 10
 MAX_PAIRS = 2
@@ -74,7 +73,7 @@ def _target(frame, x, y, r):
     patch = frame[rect]
     b, g, red, _ = cv2.mean(patch, core)
     fb, fg, fr, _ = cv2.mean(patch, ring)
-    if fb < 1.18*fg or fb < 1.4*fr or fb-max(b, g, red) < MIN_CONTRAST:
+    if fb < 1.15*fg or fb < 1.30*fr or fb-max(b, g, red) < MIN_CONTRAST:
         return None
     # A blue shadow retains carpet chroma. A black ball may have a blue cast.
     if red < .225*b or red > 1.28*b+5 or g > 1.28*b+6 or red > 1.55*g+8:
@@ -114,19 +113,27 @@ def _find(frame):
     cv2.subtract(_b, _r, _gap)
     threshold = max(35, min(BLUE_GAP, .70*cv2.mean(_gap)[0]))
     cv2.threshold(_gap, threshold, 255, cv2.THRESH_BINARY, _gap)
-    cv2.inRange(frame, (0, 0, 0), MAX_BGR, _dark)
-    cv2.subtract(_dark, _gap, _dark)
+    # A glossy black ball can reflect as much blue as the carpet. Measure
+    # the background rather than deleting every blue pixel from the ball.
+    floor_b, floor_g, floor_r, _ = cv2.mean(frame, _gap)
+    if floor_b < 42 or cv2.countNonZero(_gap) < w*h//40:
+        return [], " LOW BLUE"
+    limits = (int(.90*floor_b), max(94, int(floor_g)), max(112, int(floor_r)+16))
+    cv2.inRange(frame, (0, 0, 0), limits, _dark)
     cv2.convertScaleAbs(_b, _tmp, alpha=.22)
     cv2.compare(_r, _tmp, cv2.CMP_GE, _tmp)
     cv2.bitwise_and(_dark, _tmp, _dark)
     cv2.morphologyEx(_dark, cv2.MORPH_OPEN, _k3, dst=_dark)
     if not cv2.countNonZero(_dark):
-        return []
+        return [], ""
     cv2.morphologyEx(_dark, cv2.MORPH_CLOSE, _k5, dst=_dark)
     contours = cv2.findContours(_dark, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[-2]
     if len(contours) > MAX_CONTOURS:
-        # A very noisy image must not turn into hundreds of Python shape checks.
-        return []
+        # One bounded retry to reject small speckles on a textured carpet.
+        cv2.morphologyEx(_dark, cv2.MORPH_OPEN, _k5, dst=_dark)
+        contours = cv2.findContours(_dark, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[-2]
+        if len(contours) > MAX_CONTOURS:
+            return [], " NOISY"
     hits = []
     checks = pairs = 0
     min_area = .00036*w*(h+_top)
@@ -144,7 +151,10 @@ def _find(frame):
         checks += 1
         if aspect >= .68:
             (cx, cy), radius = cv2.minEnclosingCircle(c)
-            if area < .62*np.pi*radius*radius:
+            # Perforations and highlights break up the silhouette even when the
+            # bounding box is nearly square. Keep the tighter cut on oblong shapes.
+            min_fill = .50 if aspect >= .82 else .62
+            if area < min_fill*np.pi*radius*radius:
                 continue
             sides = cv2.minAreaRect(c)[1]
             if area > .91*sides[0]*sides[1]:
@@ -155,7 +165,7 @@ def _find(frame):
         elif pairs < MAX_PAIRS and large <= 2*MAX_DIAMETER*w:
             pairs += 1
             _pair(frame, c, x, y, bw, bh, area, hits)
-    return hits
+    return hits, ""
 
 
 def runPipeline(image, llrobot):
@@ -172,7 +182,7 @@ def runPipeline(image, llrobot):
     frame = image[start:]
     if ww != w:
         frame = cv2.resize(frame, _size, dst=_small, interpolation=cv2.INTER_AREA)
-    hits = _find(frame)
+    hits, note = _find(frame)
     contour = _empty
     for i, (_, x, y, r) in enumerate(sorted(hits, reverse=True)[:2]):
         cx = (x+.5)*w/ww-.5
@@ -184,5 +194,9 @@ def runPipeline(image, llrobot):
         if i == 0:
             contour = cv2.ellipse2Poly(center, (radius, radius), 0, 0, 360, 15).reshape(-1, 1, 2)
         if DRAW:
-            cv2.circle(image, center, radius, (0, 255, 0) if not i else (0, 200, 255), 1)
+            cv2.circle(image, center, radius, (0, 255, 0) if not i else (0, 200, 255), max(1, w//320))
+    if DRAW:
+        label = 'BB9.2 N=%d%s' % (min(2, len(hits)), note)
+        cv2.putText(image, label, (5, h-8), cv2.FONT_HERSHEY_SIMPLEX, .55, (0, 0, 0), 3)
+        cv2.putText(image, label, (5, h-8), cv2.FONT_HERSHEY_SIMPLEX, .55, (0, 255, 255), 1)
     return contour, image, packet

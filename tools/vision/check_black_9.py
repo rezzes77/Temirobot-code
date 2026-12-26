@@ -10,6 +10,7 @@ import time
 import cv2
 import numpy as np
 from black_scenes import scenes
+from blue_cast_scenes import scenes as pale_scenes
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -24,6 +25,7 @@ def load(name, path):
 def fixtures():
     for w, h in ((320, 240), (640, 480), (960, 720), (1280, 960), (1280, 720)):
         yield from scenes(w, h)
+        yield from pale_scenes(w, h)
     for w in (320, 640):
         for gain in (1., .7, .45, .35):
             for color, is_ball in (((21,21,21),True), ((0,0,0),True), ((52,24,7),False),
