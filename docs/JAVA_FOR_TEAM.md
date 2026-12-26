@@ -1,5 +1,7 @@
 # Java за один маршрут от кнопки до серво
 
+> Пример ниже относится к проверяемой ветке Match. Для T4, T5 Duo и Limelight используйте [маршруты программиста](PROGRAMMER.md).
+
 Откройте [Controller.java](../android/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/core/Controller.java) и найдите `m.fire`. Это место, где новый X превращается в просьбу выдать **один** мяч. На реальном роботе профиль по умолчанию закрыт. Упражнения ниже выполняются без него.
 
 ## Привычная идея из JavaScript
