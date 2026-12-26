@@ -45,7 +45,7 @@ def compile_core(out):
 def jvm(out):
     compile_core(out)
     tests=TESTS.copy()
-    tests.extend(["tests.InventoryProofTest","tests.DuoTest","tests.VisionFlowTest","tests.SeasonVisionTest",
+    tests.extend(["tests.InventoryProofTest","tests.DuoTest","tests.RecorderTest","tests.VisionFlowTest","tests.SeasonVisionTest",
                   "tests.RulesTest","tests.SeasonOracle"])
     for name in tests:
         run("java","-ea","-cp",out,name)
@@ -104,6 +104,7 @@ def python_tests():
     run(sys.executable,"-B","-m","unittest","discover","-s","tools","-p","test_analysis.py","-v")
     run(sys.executable,"-B","tools/matches.py")
     run(sys.executable,"-B","tools/replay.py","data/demo/robot.csv","--run","D001")
+    run(sys.executable,"-B","tools/replay.py","data/demo/duo.csv","--run","SIM_DUO_01")
     run(sys.executable,"-B","tools/experiments.py","--demo")
     run(sys.executable,"-B","tools/vision/labels.py","--self-test","data/vision/labels.csv")
 
@@ -250,7 +251,7 @@ def main():
                             "MechanismsTest PASS","VisionTest PASS","VisionFlowTest PASS","HubContract PASS",
                             "LimelightBallsTest PASS","LLPacketTest PASS","SeasonPacketTest PASS",
                             "Season stream","SeasonVision PASS","TagBench PASS","Tag pixels","SeasonVisionTest PASS","FieldEval PASS",
-                            "DuoTest PASS","InventoryProofTest","RulesTest","SeasonOracle PASS","Black9 PASS","Ran ","SOURCE ZIP")):
+                            "DuoTest PASS","RecorderTest","InventoryProofTest","RulesTest","SeasonOracle PASS","Black9 PASS","Ran ","SOURCE ZIP")):
                         print(" ",row)
     return result
 

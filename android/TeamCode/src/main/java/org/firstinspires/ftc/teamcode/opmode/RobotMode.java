@@ -29,7 +29,7 @@ abstract class RobotMode extends LinearOpMode implements Session.Source, OutputG
     private Plan choice=Plan.HOLD;
     private int selection;
     private boolean locked, released;
-    private long lastTelemetry=-1, hardEnd;
+    private long lastTelemetry=-1, hardEnd, start;
     private int page;
 
     RobotMode(Mode mode) { this.mode=mode; duo=mode==Mode.DUO ? new DuoPanel() : null; }
@@ -62,7 +62,7 @@ abstract class RobotMode extends LinearOpMode implements Session.Source, OutputG
         try {
             // SDK 12 resets getRuntime() at INIT. Anchor before the last confirmed INIT
             // check so a slow camera/telemetry call overlapping START cannot buy time.
-            long start=nowMs();
+            start=nowMs();
             hub=new Hub(hardwareMap,mode);
             telemetry.setMsTransmissionInterval(150);
             openSensors();
@@ -115,7 +115,7 @@ abstract class RobotMode extends LinearOpMode implements Session.Source, OutputG
                 if (in==null && c.halt) { telemetry.addData("STOP",c.reason); telemetry.update(); }
                 if (c.halt) {
                     session.close();
-                    if (log!=null) log.close();
+                    finishLog();
                     while (opModeIsActive() && nowMs()<hardEnd) {
                         if (due(nowMs())) {
                             telemetry.addData("STOP",c.reason);
@@ -145,8 +145,13 @@ abstract class RobotMode extends LinearOpMode implements Session.Source, OutputG
                     if (guard!=null) guard.stop("FINALLY");
                     release();
                 }
-            } finally { if (log!=null) log.close(); }
+            } finally { finishLog(); }
         }
+    }
+    private void finishLog() {
+        if (log!=null)
+            log.finish(run,hub.p.version,duo==null ? mode.name() : "TELEOP",nowMs()-start,
+                    control.lastStatus(),guard.reason,guard.zeroFailures);
     }
     private long lastTick=-1;
     private boolean due(long now) {

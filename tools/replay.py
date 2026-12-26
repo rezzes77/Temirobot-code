@@ -13,12 +13,17 @@ def timeline(path, selected=None):
         if selected is not None and key!=selected:
             continue
         fields=[r[k] or "?" for k in ("low","high","collected","released")]
-        state=(r["state"],r["reason"],*fields)
+        extra=""
+        if "cam" in r:
+            extra=(f' запросы {r["pickup_requests"]}/{r["feed_requests"]} камера {r["cam"]}'
+                   f' в кадре {r["seen"] or "?"} метки {r["tags"] or "?"} пропуски {r["dropped"]}'
+                   f' ошибки сброса {r["zero_failures"]}')
+        state=(r["state"],r["reason"],*fields,extra)
         if last.get(key)==state:
             continue
         last[key]=state
         yield (f'{key} {r["phase"]} {int(r["ms"]):6d} ms {state[0]} {state[1] or "-"} '
-               f'контроль {fields[0]}..{fields[1]} вход {fields[2]} выход {fields[3]}')
+               f'контроль {fields[0]}..{fields[1]} вход {fields[2]} выход {fields[3]}{extra}')
 
 
 if __name__=="__main__":

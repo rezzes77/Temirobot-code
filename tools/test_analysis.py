@@ -74,6 +74,25 @@ class Experiments(Copies):
     robot = exp.DATA / "demo" / "robot.csv"
     observer = exp.DATA / "demo" / "observer.csv"
 
+    def test_two_driver_trace(self):
+        path=exp.DATA/"demo"/"duo.csv"
+        final=exp.read_robot([path])["SIM_DUO_01"]
+        self.assertEqual(final["state"],"CLOSED")
+        self.assertEqual(final["reason"],"DUO_PAD_LOST")
+        self.assertIsNone(final["released"])
+        self.assertIsNone(final["collected"])
+        self.assertEqual(final["feed_requests"],"1")
+        self.assertEqual(final["pickup_requests"],"1")
+        def equal_time(rows):
+            rows[-1]["ms"]=rows[-2]["ms"]
+        exp.read_robot([self.edit(path,equal_time)])
+        for change in ({"cmd_fr":"1.0001"},{"seen":"7"},{"gate_cmd":"2"},{"cam":"USB"},
+                       {"armed":"1"},{"u":"nan"},{"left_deg":"-inf"},{"dropped":"-1"},{"feed_requests":"0"},
+                       {"cluster":"32"},{"ms":"20"},{"cmd_fl":"0.1"},{"target":"RED_NECTAR"},
+                       {"roller_unit":"RPM"},{"roller_left":"0.1"},{"roller_right":"inf"}):
+            with self.subTest(change=change),self.assertRaises(ValueError):
+                exp.read_robot([self.edit(path,lambda rows:rows[-1].update(change))])
+
     def test_report(self):
         rows = exp.join([self.robot], self.observer)
         output = StringIO()

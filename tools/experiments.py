@@ -9,6 +9,9 @@ import re
 DATA = Path(__file__).resolve().parents[1] / "data"
 ROBOT = ("run,profile,phase,ms,state,reason,low,high,collected,released,left_tps,"
          "right_tps,voltage,frame_age_ms,cycle_ms").split(",")
+NEXT = ROBOT + ("pickup_requests,feed_requests,inventory,cam,seen,target,u,v,q,left_deg,tags,cluster,"
+                "cmd_fl,cmd_fr,cmd_bl,cmd_br,cmd_intake,gate_cmd,roller_left,roller_right,roller_unit,"
+                "armed,zero_failures,dropped").split(",")
 CONDITIONS = "session,pair,driver,side,position,battery_band,hive_nectar,hive_pollen,window_ms".split(",")
 COUNTS = ("pickup_attempts,pickups_ok,feed_attempts,single_feeds,exits,hits,"
           "full_cycles,interventions,jams,false_permits,repeat_feeds,leave,park,"
@@ -38,12 +41,52 @@ def uint(value, name):
 def records(file, fields):
     with Path(file).open(encoding="utf-8-sig", newline="") as stream:
         reader = csv.DictReader(stream, strict=True)
-        require(reader.fieldnames == fields, f"{file}: неверная схема, нужно {','.join(fields)}")
+        require(reader.fieldnames == fields or (fields == ROBOT and reader.fieldnames == NEXT),
+                f"{file}: неверная схема, нужно {','.join(fields)}")
         for row in reader:
             require(None not in row and None not in row.values(),
                     f"{file}:{reader.line_num}: неверное число ячеек")
             require(re.fullmatch(r"[a-zA-Z0-9_.-]+", row["run"]), "неверный код run")
             yield row
+
+
+def validate_next(row,prev):
+    for col in ("pickup_requests","feed_requests","dropped","zero_failures","armed"):
+        v=uint(row[col],col)
+        require(v is not None,f"Пустое значение {col}")
+        if prev and col!="armed":
+            require(v>=int(prev[col]),f"Счётчик {col} уменьшился")
+    require(row["armed"] in ("0","1"),"Неверный флаг разрешения")
+    require(row["inventory"] and row["cam"],"Пропущено состояние датчиков")
+    if row["seen"]:
+        require(uint(row["seen"],"seen")<=12,"Слишком много детекций")
+    if row["target"]:
+        require(row["target"] in ("POLLEN","RED_NECTAR","BLUE_NECTAR")
+                and row["seen"] and int(row["seen"])>0,"Класс или число целей")
+        require(all(0<float(row[c])<1 for c in ("u","v")) and .5<=float(row["q"])<=1,"Центр или Q")
+    else:
+        require(not any(row[c] for c in ("u","v","q")) and row["seen"] in ("","0"),"Нет цели")
+    if row["left_deg"]:
+        require(abs(float(row["left_deg"]))<=180,"Неверный угол")
+    if row["tags"]:
+        require(uint(row["tags"],"tags")<=16,"Число меток")
+    if row["cluster"]:
+        require(row["cluster"] in ("30","34","38","42") and row["tags"] and int(row["tags"])>=1,"Группа меток")
+    for col in ("cmd_fl","cmd_fr","cmd_bl","cmd_br","cmd_intake"):
+        v=float(row[col])
+        require(abs(v)<=1 and (v==0 or row["armed"]=="1"),"Амплитуда команды "+col)
+    if row["gate_cmd"]:
+        require(0<=float(row["gate_cmd"])<=1 and row["armed"]=="1","Команда сервопривода")
+    unit=row["roller_unit"]
+    pair=[float(row[k]) for k in ("roller_left","roller_right")]
+    require(unit in ("power","tps","off") and all(math.isfinite(v) for v in pair),"Привод роликов")
+    if unit=="off":
+        require(pair==[0,0],"Не нулевая команда при off")
+    else:
+        require(all(v!=0 for v in pair) and row["armed"]=="1","Команда пары")
+        require(unit!="power" or max(map(abs,pair))<=1,"Мощность роликов")
+    if row["state"]=="CLOSED":
+        require(row["armed"]=="0" and row["cam"]=="CLOSED","Незакрытый цикл")
 
 
 def read_robot(files):
@@ -69,8 +112,13 @@ def read_robot(files):
                     x = float(row[name])
                     require(math.isfinite(x) and (name.endswith("_tps") or x >= 0),
                             f"{run}: неверное значение {name}")
+            extended="armed" in row
+            if extended:
+                validate_next(row,prev)
             if prev:
-                require(prev["ms"] < row["ms"], f"{run}: повтор или обратное время")
+                closing=extended and row["state"]=="CLOSED" and row["ms"]==prev["ms"]
+                require((prev["ms"] < row["ms"] or closing) and prev["state"]!="CLOSED",
+                        f"{run}: повтор, обратное время или запись после остановки")
                 for name in ("profile", "phase"):
                     require(prev[name] == row[name], f"{run}: изменилась {name}")
             # Сохраняем последнюю известную величину отдельно от последней строки.

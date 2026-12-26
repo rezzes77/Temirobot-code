@@ -135,6 +135,7 @@ public final class Mechanisms implements GameMechanismInterface {
         public int low, high, collected, released, attempts, feedAttempts;
         public boolean ready, feeding, fault, canCollect, ball, reserved, busy;
         public boolean leftOk, rightOk, exact;
+        public boolean entryObserved,exitObserved;
         public String state = "DISARMED", reason = "", source = "UNKNOWN";
     }
 
@@ -149,7 +150,7 @@ public final class Mechanisms implements GameMechanismInterface {
     private long strokeSince, phaseSince, exitSince;
     private boolean fireHeld, confirmHeld, emptyHeld, wasReady, auto, stopped, neutralRequired;
     private boolean picking, pickupHeld, captured, spinning, emptyChecked;
-    private boolean sawExit, sawHomeAway, sawBallLeave, pushComplete;
+    private boolean sawExit, sawHomeAway, sawBallLeave, pushComplete, entryObserved, exitObserved;
     private String fault = "";
     private Output out;
 
@@ -182,6 +183,8 @@ public final class Mechanisms implements GameMechanismInterface {
         boolean newSample = fresh && i.sampleMs > sensorTime;
         if (!fresh && active) return fail("STALE_SENSOR");
         if (fresh) sensorTime = i.sampleMs;
+        if (fresh && c.entrySensor && i.entry!=null) entryObserved=true;
+        if (fresh && c.exitSensor && i.exit!=null) exitObserved=true;
         sample(entry, fresh && c.entrySensor ? i.entry : null);
         sample(ball, fresh && c.ballSensor ? i.atGate : null);
         sample(exit, fresh && c.exitSensor ? i.exit : null);
@@ -544,6 +547,8 @@ public final class Mechanisms implements GameMechanismInterface {
         out.released = inventory.released();
         out.attempts=inventory.attempts();
         out.feedAttempts=inventory.feedAttempts();
+        out.entryObserved=entryObserved;
+        out.exitObserved=exitObserved;
         wasReady = out.ready;
         return out;
     }

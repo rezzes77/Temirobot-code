@@ -59,7 +59,11 @@ public final class Controller {
     public TeleOpManager crew() { return crew; }
     public boolean manualGateEnabled() { return practice!=null && practice.gateEnabled(); }
     void manualVeto() {
-        if (crew!=null) crew.veto();
+        if (crew!=null) {
+            crew.veto();
+            prior.source="LIVE_VETO";
+            prior.exact=false; prior.low=0; prior.high=org.firstinspires.ftc.teamcode.rules.BioBuzz.CAPACITY;
+        }
         else if (practice!=null) practice.interrupt();
     }
     public String blocked() { return blocked; }
