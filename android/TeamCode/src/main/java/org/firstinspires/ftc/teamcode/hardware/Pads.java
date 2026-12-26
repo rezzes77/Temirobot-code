@@ -8,7 +8,7 @@ import org.firstinspires.ftc.teamcode.core.Command.Manual;
 /** SDK 12 copies the current report. Never compare its DS timestamp to our local nanoTime. */
 public final class Pads {
     private Pads() {}
-    /** T3 live veto. A released button cannot start another action from a stale input snapshot. */
+    /** T4 Manual live veto. A released button cannot start another action from a stale input snapshot. */
     public static boolean permitManual(Gamepad g,Command c,double dead) {
         if (g.getGamepadId()<0 || g.start || g.back || g.ps || g.guide || g.options || g.share) return false;
         boolean idle=true;

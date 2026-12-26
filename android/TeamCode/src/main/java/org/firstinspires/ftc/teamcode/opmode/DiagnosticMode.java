@@ -8,16 +8,19 @@ import org.firstinspires.ftc.teamcode.config.Profile.Role;
 import org.firstinspires.ftc.teamcode.core.Controller.Mode;
 import org.firstinspires.ftc.teamcode.core.Route;
 import org.firstinspires.ftc.teamcode.hardware.Hub;
+import org.firstinspires.ftc.teamcode.drive.WheelSurvey;
 
 /** The screens receive observations only. Never create a session or prepare outputs. */
 abstract class DiagnosticMode extends ReadOnlyMode {
     private Hub hub;
     @Override final int prepareScreen() {
-        hub=new Hub(hardwareMap,Mode.INSPECT);
+        hub=this instanceof WheelCheck ? Hub.wheelInspection(hardwareMap) : new Hub(hardwareMap,Mode.INSPECT);
         return hub.p.stopMarginMs;
     }
 
     final Profile profile() { return hub.p; }
+    final void wheelReading(WheelSurvey.Frame frame) { hub.wheelRead(frame); }
+    final String wheelsBlock() { return hub.ports.driveBlock(); }
     final Limelight3A inspectionLimelight() { return hub.limelight(); }
     final WebcamName inspectionCamera() { return hub.inspectionCamera(); }
     final void readings(Role... roles) {

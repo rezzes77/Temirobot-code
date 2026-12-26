@@ -361,6 +361,8 @@
     $('navigation').append(viewIntro('Ошибка навигации',
       'Один и тот же путь для пяти способов оценки положения. Включайте линии и сравнивайте с белой траекторией.',
       'Стендовая модель'),
+      group('actions',e('a',{href:'#wheels',id:'to-wheels',class:'btn outline'},T.icon('route'),'Проверить энкодеры'),
+        e('span',{class:'note'},'Колёса FL, FR, BL, BR из WheelCheck. Журнал и замеры с тренировки.')),
       group('nav-grid',
         group('nav-route',group('nav-strip',e('span',null,'Точная поза'),e('strong',{id:'nav-pose'})),
           e('canvas',{id:'nav-plot',width:640,height:480,role:'img','aria-label':'Трасса и ошибки разных методов в сантиметрах'}),

@@ -86,7 +86,7 @@ public final class OutputGuard {
         java.util.Arrays.fill(c.wheels,0);
         return false;
     }
-    /** A T3 power command cannot be interpreted as a match velocity or a bench pulse. */
+    /** A named manual power command cannot be interpreted as match velocity or a bench pulse. */
     private boolean manualEnvelope(Command c) {
         Mechanisms.Output m=c.mech;
         if (driveOnly || bench!=null || !ports.driveBlock().isEmpty() || m.fault || m.busy

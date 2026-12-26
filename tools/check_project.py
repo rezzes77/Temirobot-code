@@ -73,6 +73,7 @@ def check():
         "Temirobot ColorCheck":("TeleOp","Diagnostics"),
         "Temirobot TagCheck":("TeleOp","Diagnostics"),
         "Temirobot AutoCheck":("TeleOp","Diagnostics"),
+        "Temirobot WheelCheck":("TeleOp","Diagnostics"),
         "Temirobot DuoCheck":("TeleOp","Diagnostics"),
         "Temirobot DryRun":("TeleOp","Diagnostics")},str(names))
     require("PortCheck.java" in skipped,"PortCheck must stay disabled in the portable build")

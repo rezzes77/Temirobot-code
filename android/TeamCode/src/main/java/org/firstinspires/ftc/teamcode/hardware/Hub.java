@@ -16,6 +16,7 @@ import org.firstinspires.ftc.teamcode.core.Controller.Mode;
 import org.firstinspires.ftc.teamcode.core.Inputs;
 import org.firstinspires.ftc.teamcode.core.OutputGuard;
 import org.firstinspires.ftc.teamcode.drive.Odometry;
+import org.firstinspires.ftc.teamcode.drive.WheelSurvey;
 import org.firstinspires.ftc.teamcode.scoring.Mechanisms;
 import org.firstinspires.ftc.teamcode.scoring.GameMechanismInterface;
 
@@ -35,9 +36,13 @@ public final class Hub implements OutputGuard.Sink, GameMechanismInterface.Prese
         this(map,mode,mode==Mode.DUO ? Profile.namedDuo() : mode==Mode.MANUAL ? Profile.namedManual()
                 : mode==Mode.NAMED ? Profile.namedDrive() : Profile.robot());
     }
-    /** The only alternate factory always starts with every channel unverified. */
+    /** Start with every channel unverified, independent of the editable match profile. */
     public static Hub unverified(HardwareMap map, Mode mode) {
         return new Hub(map,mode,Profile.unverified());
+    }
+    /** Same four names as Drive. The mode itself permanently forbids all actuator writes. */
+    public static Hub wheelInspection(HardwareMap map) {
+        return new Hub(map,Mode.INSPECT,Profile.namedDrive());
     }
     private Hub(HardwareMap map, Mode mode, Profile profile) {
         this.map=map; this.mode=mode; p=profile;
@@ -87,6 +92,29 @@ public final class Hub implements OutputGuard.Sink, GameMechanismInterface.Prese
             double value=read.getAsDouble();
             return Double.isFinite(value) ? String.format(Locale.US,"%.2f",value) : "n/a";
         } catch (RuntimeException e) { return "n/a ("+e.getClass().getSimpleName()+")"; }
+    }
+    /** Current SDK direction is metadata, never changed for the measurement. */
+    public void wheelRead(WheelSurvey.Frame f) {
+        f.issue="INSPECT_ONLY";
+        if (mode!=Mode.INSPECT || !p.wheelsByName || p.manualByName) return;
+        f.issue=ports.driveBlock();
+        if (!f.issue.isEmpty()) return;
+        try {
+            for (Role r:Role.values()) if (r.wheel()) {
+                DcMotor wheel=(DcMotor)device(r);
+                int k=r.ordinal();
+                DcMotorSimple.Direction d=wheel.getDirection();
+                DcMotor.RunMode m=wheel.getMode();
+                if (d==null || (m!=DcMotor.RunMode.RUN_WITHOUT_ENCODER && m!=DcMotor.RunMode.RUN_USING_ENCODER)) {
+                    f.issue="CHECK_MODE "+r;return;
+                }
+                if (wheel.getPower()!=0) { f.issue="POWER_REPORTED "+r;return; }
+                f.mode[k]=m==DcMotor.RunMode.RUN_WITHOUT_ENCODER?1:2;
+                f.direction[k]=d==DcMotorSimple.Direction.FORWARD?1:-1;
+                f.ticks[k]=wheel.getCurrentPosition();
+                if (d!=wheel.getDirection()) { f.issue="DIRECTION "+r;return; }
+            }
+        } catch (RuntimeException failure) { f.issue="READ_ERROR "+failure.getClass().getSimpleName(); }
     }
     /** Raw SDK observations only. No direction, encoder reset, digital mode or IMU setup. */
     public String inspectionReading(Role r) {

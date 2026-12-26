@@ -52,7 +52,7 @@ def build_jar(classes, destination):
     require({"examples.js", "season.js", "navigation.js", "study.js", "validity.js", "demo.js", "crew.js",
              "crew.css", "crew-demo.js", "boot.js", "practice.js", "practice.css", "score.css", "score.js", "scoring.js",
              "observations.js","trace.js","optics.js","optics.css","survey.js","stand.js",
-             "mount.js","fixture.js","mount.css"} <= assets, "missing assets")
+             "mount.js","fixture.js","mount.css","wheels.js","counter.js","counter.css"} <= assets, "missing assets")
     demonstrations(check=True)
     crew_examples(classes, check=True)
     dest = destination.resolve()
@@ -105,6 +105,11 @@ def demonstrations(check):
         rows["mount_"+kind] = trace
     rows["mount_sheet"] = (ROOT / "data/demo/mount.csv").read_text(encoding="ascii")
     require(all(",SYNTHETIC," in line for line in rows["mount_sheet"].splitlines()[1:]), "no physical stand data")
+    for key in ("tune", "test"):
+        for suffix in ("", "-reference"):
+            data = (ROOT / f"data/demo/wheels-{key}{suffix}.csv").read_text(encoding="ascii")
+            require(all(",SYNTHETIC," in line for line in data.splitlines()[1:]), "no physical wheel data")
+            rows["wheels_"+key+suffix] = data
     src = "// Generated from data/demo. Synthetic observations.\nwindow.TEMIROBOT_DEMO=" + \
           json.dumps(rows, ensure_ascii=True, separators=(",", ":")) + ";\n"
     if check:

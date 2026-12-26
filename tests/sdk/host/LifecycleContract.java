@@ -39,10 +39,10 @@ public final class LifecycleContract {
     }
     private static final List<Class<? extends LinearOpMode>> MENU=Arrays.asList(
         Inspect.class,IntakeCheck.class,FeederCheck.class,ShooterCheck.class,VisionCheck.class,
-        BallCheck.class,ColorCheck.class,TagCheck.class,AutoCheck.class,DuoCheck.class,DryRun.class,
+        BallCheck.class,ColorCheck.class,TagCheck.class,AutoCheck.class,WheelCheck.class,DuoCheck.class,DryRun.class,
         Driver.class,MatchAuto.class,PracticeDrive.class,PracticeManual.class,PracticeDuo.class);
     private enum Trial { CANCEL_INIT, IDLE, STOP_DURING_WRITE, LOST_RADIO, LOST_PAD, VETO, FAIL_WRITE,
-        MISSING_CAMERA, LATE_INIT, ZERO_FAILED, REHEARSAL, VIEW, TRACE, STOP_CAMERA_FAILURE, CADENCE }
+        MISSING_CAMERA, LATE_INIT, ZERO_FAILED, REHEARSAL, VIEW, TRACE, STOP_CAMERA_FAILURE, CADENCE, WHEELS, WHEEL_LOST }
     static final class Storage extends ContextWrapper {
         final File folder;
         Storage(File folder) { super(null); this.folder=folder; }
@@ -185,7 +185,49 @@ public final class LifecycleContract {
             }
         }
         private void during() {
-            check(++active<=(trial==Trial.CADENCE?18:10),"missing stop "+name+" "+last);
+            check(++active<=(trial==Trial.CADENCE?18:trial==Trial.WHEELS?22:10),"missing stop "+name+" "+last);
+            if (trial==Trial.WHEEL_LOST) {
+                check(bench.writes()==0 && last.contains("READ ONLY"),"no write after loss");
+                one.a=active==4;
+                if (active==5) {
+                    check(last.contains("RECORDING"),last);
+                    bench.wire(Role.FL).tickOffset=-700;
+                    one.setGamepadId(-1);
+                }
+                if (active==6) {
+                    check(last.contains("CHECK_GP1"),last);
+                    one.setGamepadId(3);one.x=true;
+                }
+                if (active==7) { one.x=false; one.y=true; }
+                if (active==8) {
+                    check(last.contains("WAIT") && !last.contains("Wheels CSV"),last);
+                    LifecycleFlags.stop(mode);
+                }
+                return;
+            }
+            if (trial==Trial.WHEELS) {
+                check(bench.writes()==0 && last.contains("READ ONLY"),"wheel output "+last);
+                one.a=active==4;
+                one.x=active==10;
+                one.y=active==12;
+                one.dpad_down=active==14;
+                if (active==2) { one.a=true;one.x=true; }
+                if (active==3) check(last.contains("READY"),"conflicting buttons "+last);
+                if (active==5) {
+                    check(last.contains("RECORDING"),last);
+                    bench.wire(Role.FL).tickOffset=-1000;
+                    bench.wire(Role.FR).tickOffset=1001;
+                    bench.wire(Role.BL).tickOffset=1002;
+                    bench.wire(Role.BR).tickOffset=-1003;
+                }
+                if (active==11) {
+                    check(last.contains("FROZEN") && last.contains("| 1003 | 1003"),last);
+                    bench.wire(Role.FR).tickOffset=3333;
+                }
+                if (active==13) check(last.contains("QUEUED"),last);
+                if (active>14 && last.contains("/ SAVED / 1")) LifecycleFlags.stop(mode);
+                return;
+            }
             if (simulatedCamera!=null) {
                 check(bench.writes()==0 && last.contains("READ ONLY"),"passive trace "+last);
                 if (active==1) {
@@ -290,11 +332,20 @@ public final class LifecycleContract {
                 check(reason.contains("STALE_OR_STOP"),"no interlock "+reason);
             boolean logged=trial!=Trial.CANCEL_INIT && (mode instanceof MatchAuto || mode instanceof Driver
                     || (duo && trial!=Trial.IDLE));
-            if (simulatedCamera!=null && trial!=Trial.VIEW) verifyCameraLog();
+            if (trial==Trial.WHEELS) verifyWheelLog();
+            else if (simulatedCamera!=null && trial!=Trial.VIEW) verifyCameraLog();
             else if (logged) verifyLog();
             else check(!Files.exists(folder),"unexpected recorder "+name);
             radio.simulateConnection(false);
             executions++;
+        }
+        private void verifyWheelLog() throws Exception {
+            File[] files=folder.resolve("temirobot/wheels").toFile().listFiles();
+            check(files!=null && files.length==1 && files[0].getName().matches("W[a-z0-9]+\\.csv"),"one wheel journal");
+            List<String> lines=Files.readAllLines(files[0].toPath(),StandardCharsets.UTF_8);
+            check(lines.size()==3 && lines.get(1).endsWith(",1000,1001,1002,1003,1000,1001,1002,1003")
+                    && lines.get(2).contains(",END,1,"),"frozen on X, one saved row");
+            check(bench.writes()==0,"no motor commands in wheel session");
         }
         private void verifyCameraLog() throws Exception {
             File[] files=folder.resolve("temirobot/vision").toFile().listFiles();
@@ -349,6 +400,8 @@ public final class LifecycleContract {
             for (Trial trial:new Trial[]{Trial.CANCEL_INIT,Trial.IDLE}) new Script(mode,trial,root).execute();
         }
         new Script(DuoCheck.class,Trial.REHEARSAL,root).execute();
+        new Script(WheelCheck.class,Trial.WHEELS,root).execute();
+        new Script(WheelCheck.class,Trial.WHEEL_LOST,root).execute();
         for (Trial trial:new Trial[]{Trial.VIEW,Trial.TRACE,Trial.STOP_CAMERA_FAILURE}) {
             new Script(ColorCheck.class,trial,root).execute();
             new Script(TagCheck.class,trial,root).execute();

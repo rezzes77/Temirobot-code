@@ -314,6 +314,7 @@
       group('actions',file,btn('Открыть CSV',()=>{stop();file.click();},'btn primary','folder'),
         e('a',{href:'#practice',class:'btn outline',id:'to-practice'},icon('compare'),'Наблюдатель A/B'),
         e('a',{href:'#optics',class:'btn outline',id:'to-optics'},icon('camera'),'Limelight'),
+        e('a',{href:'#wheels',class:'btn outline',id:'to-wheel-log'},icon('route'),'Энкодеры'),
         btn('Пример Duo',()=>example('duo')),btn('Цикл и CPU',()=>example('health')),btn('Старый формат',()=>example('robot'))),
       e('p',{id:'log-error',class:'error',role:'alert',hidden:true}),
       group('fields',select,ch,e('strong',{id:'log-info',class:'note'})),

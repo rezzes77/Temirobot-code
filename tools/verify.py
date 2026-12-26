@@ -47,7 +47,7 @@ def jvm(out):
     tests=TESTS.copy()
     tests.extend(["tests.InventoryProofTest","tests.DuoTest","tests.DuoRehearsalTest","tests.BoundaryTest","tests.RecorderTest","tests.DiagnosticsTest",
                   "tests.NavigationTest","tests.NavigationBench",
-                  "tests.WheelAgreementTest","tests.StrategyTest","tests.sim.FieldTest","tests.sim.MatchSuite",
+                  "tests.WheelAgreementTest","tests.WheelSurveyTest","tests.StrategyTest","tests.sim.FieldTest","tests.sim.MatchSuite",
                   "tests.sim.CrewLabTest","tests.VisionFlowTest","tests.SeasonVisionTest","tests.StreamMetricsTest",
                   "tests.RulesTest","tests.SeasonOracle"])
     for name in tests:
@@ -82,6 +82,7 @@ def simulator():
                 run("node","--check",js)
             run("node","--max-old-space-size=96","tools/sim/test_inputs.cjs")
             run("node","--max-old-space-size=64","tools/vision/test_mount.cjs")
+            run("node","--max-old-space-size=64","tools/test_wheels.cjs")
             return
     print("SKIP optional JavaScript contracts: Node 18+ not installed. No Node needed to use the simulator.")
 
@@ -161,6 +162,14 @@ def sdk(out,experiment=None):
         if row["state"]!="CLOSED" or (int(row["zero_failures"])>0)!=("ZERO_FAILED" in path.parent.parent.name):
             raise ValueError("Missing STOP state "+path.name)
     print("Lifecycle CSV PASS",len(traces))
+    wheels=sorted((host/"journals").glob("*/temirobot/wheels/*.csv"))
+    if len(wheels)!=1:
+        raise ValueError("Wrong number of encoder logs")
+    if shutil.which("node") and int(sp.check_output(["node","-p","process.versions.node.split('.')[0]"],text=True))>=18:
+        run("node","-e","const {wheels}=require('./tools/bench_wheels.cjs');"
+            "const data=wheels.parse(require('node:fs').readFileSync(process.argv[1],'utf8'));"
+            "require('node:assert/strict').deepEqual(data.samples[0].delta,[1000,1001,1002,1003]);"
+            "console.log('Wheel lifecycle CSV PASS');",wheels[0])
     run("java","-ea","-Xmx72m","-XX:ActiveProcessorCount=2","-cp",str(host)+os.pathsep+actual,
         "tests.sdk.StrokeContract",host/"strokes",timeout=60)
     strokes=sorted((host/"strokes").glob("*/temirobot/*.csv"))
@@ -252,7 +261,7 @@ def apk_info():
             raise ValueError("Damaged APK")
         dex=b"".join(a.read(n) for n in a.namelist() if n.endswith(".dex"))
         for name in ["Driver","MatchAuto","Inspect","DryRun","PortCheck","PracticeDrive","PracticeManual","PracticeDuo",
-                     "IntakeCheck","FeederCheck","ShooterCheck","VisionCheck","BallCheck","ColorCheck","TagCheck","AutoCheck","DuoCheck"]:
+                     "IntakeCheck","FeederCheck","ShooterCheck","VisionCheck","BallCheck","ColorCheck","TagCheck","AutoCheck","DuoCheck","WheelCheck"]:
             if f"Lorg/firstinspires/ftc/teamcode/opmode/{name};".encode() not in dex:
                 raise ValueError("Missing "+name)
         for name in ["Ltests/Fixture;","Ltests/Rig;","Ltests/IntegratedMatch;","Ltests/sim/","Lcom/sun/net/httpserver/",

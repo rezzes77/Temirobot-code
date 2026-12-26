@@ -24,7 +24,7 @@ public final class Profile {
         Pin(String name, String alias) { this.name = name; this.alias = alias; }
     }
     public final EnumMap<Role, Pin> pins = new EnumMap<>(Role.class);
-    /** T2 and T3 share the named chassis. Only T3 also uses the MyAmircode mechanisms. */
+    /** T4 Drive, T4 Manual and T5 Duo share the chassis. Manual and Duo bind the named mechanisms. */
     public final boolean wheelsByName, manualByName, duoByName;
     public static final double MANUAL_IN=-1, MANUAL_OUT=1;
     public static final double MANUAL_LEFT=-.85, MANUAL_RIGHT=MANUAL_LEFT*.85;

@@ -6,7 +6,7 @@ import org.firstinspires.ftc.teamcode.scoring.Mechanisms;
 
 /** A short lease on a complete output vector. No null-to-zero conversion for the servo. */
 public final class Command {
-    /** T3 uses fixed power. Never put an open-loop fraction in a velocity field. */
+    /** Manual and Duo use fixed power. Never put an open-loop fraction in a velocity field. */
     public enum Manual { NONE, ARM, HOME, SPIN, OPEN }
     public Manual manual=Manual.NONE;
     public boolean manualVeto, manualDisarm;

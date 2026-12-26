@@ -234,6 +234,34 @@ exercise(async({page,temp,base,file,root})=>{
   console.log('Study groups',groups,'season filters 10, trajectory controls PASS');
 
   const demo=path.join(root,'data/demo');
+  await click('#to-wheel-log');await shown('#wh-detail');await has('#wh-result',/17,425/);
+  await has('#wh-result',/37,59/);await has('#wh-source',/синтетика/);
+  await has('#wh-n',/14 из 19/);await has('#wh-ticks',/−|-/);
+  const wheelFiles=['tune','tune-reference','test','test-reference'].map(key=>path.join(demo,'wheels-'+key+'.csv'));
+  const wheelReport=JSON.parse(await download('#wh-json','wheel-result.json'));
+  const wheelCli=execFileSync(process.execPath,[path.join(root,'tools/bench_wheels.cjs'),...wheelFiles],
+    {encoding:'utf8',stdio:['ignore','pipe','pipe']});
+  assert.deepEqual(JSON.parse(wheelCli),wheelReport);
+  await click('#wh-pick1');await has('#wh-n',/2 из 19/);await has('#wh-ticks',/450/);
+  await choose('#wh-kind1','BL');await has('#wh-quality',/вне пробы/);await gone('#wh-result');
+  await click('#wh-apply');await has('#wh-verdict',/повтор/);await has('#wh-issues',/FL/);
+  await click('#wh-demo');await shown('#dialog-title');await click('#dialog .primary');await gone('#dialog-title');
+  await at('#wh-new-files').setInputFiles(wheelFiles.slice(0,2));
+  await changed('wh-verdict','ещё измерения');
+  await at('#wh-more-files').setInputFiles(wheelFiles.slice(2).reverse());
+  await changed('wh-verdict','Учебный пример');await has('#wh-n',/из 8/);
+  await input('#wh-val0','140,0');await has('#wh-dirty',/Сохраните/);
+  assert.ok(await at('#wh-json').isDisabled());
+  await click('#wh-apply');await has('#wh-verdict',/повтор/);
+  const wrongRef=JSON.parse(await download('#wh-json','wheels-incorrect.json'));
+  assert.equal(wrongRef.model.shared_ticks_cm,wheelReport.model.shared_ticks_cm);
+  assert.ok(wrongRef.model.control_line.shared_error_cm.maxAbs>50);
+  await input('#wh-val0','85');
+  assert.equal((await download('#wh-csv','wheels-test-edited.csv')).replaceAll('\r\n','\n'),fs.readFileSync(wheelFiles[3],'utf8'));
+  await at('#wh-new-files').setInputFiles(wheelFiles[3]);await changed('wh-alert','ведомост|Ведомост');
+  await click('#wh-demo');await has('#wh-verdict',/Учебный/);
+  await tab('log');
+  console.log('WheelCheck PASS import and merge, reference edits, crossed encoder, held-out validation and CLI parity');
   await has('#log-summary',/86/);await has('#log-info',/Синтетический/);
   await at('#log-file').setInputFiles(path.join(demo,'duo.csv'));
   await changed('log-info','Локальный файл');await click('#log-filter');
@@ -545,6 +573,11 @@ exercise(async({page,temp,base,file,root})=>{
     await page.setViewportSize({width,height});
     for(const key of ['match','crew','runs','season','navigation','log','labels']) {
       await tab(key);await sheet();
+      if(key==='navigation') {
+        await click('#to-wheels');await shown('#wh-n');await sheet();
+        await click('#wh-detail summary');await shown('#wh-raw');await sheet();
+        await click('#wh-detail summary');await click('#wheels a');await shown('#nav-plot');
+      }
       if(key==='season') {
         await click('#to-score');await shown('#sc-review');await sheet();
         await click('#sc-telePark-0-plus');await has('#sc-rp-0',/^4 RP$/);await sheet();
@@ -566,7 +599,7 @@ exercise(async({page,temp,base,file,root})=>{
       }
     }
   }
-  console.log('96 layout checks PASS, plus 8 changed score cards');
+  console.log('112 layout checks PASS, plus 8 changed score cards');
   await page.goto(file);
   await verifyGame();await has('#connection',/Офлайн/);
   await click('#inspect-lens');await has('#dialog-body',/ID 34/);await click('#dialog-close');

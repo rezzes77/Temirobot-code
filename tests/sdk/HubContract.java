@@ -66,6 +66,10 @@ public final class HubContract {
         final int port;
         final List<String> writes = new ArrayList<>();
         double command, position = .4;
+        int tickOffset;
+        Direction readDirection=Direction.FORWARD;
+        DcMotor.RunMode readMode=DcMotor.RunMode.RUN_WITHOUT_ENCODER;
+        boolean rejectCounter;
         boolean manualRoller;
         Runnable onVelocity,onPower,onPosition;
 
@@ -82,7 +86,18 @@ public final class HubContract {
                 case "getController": return controller;
                 case "getPortNumber": return port;
                 case "getConnectionInfo": return address;
-                case "getCurrentPosition": return 100 + role.ordinal();
+                case "getCurrentPosition":
+                    if (rejectCounter) throw new IllegalStateException("virtual counter");
+                    return 100 + role.ordinal() + tickOffset;
+                case "getDirection":
+                    check(role.wheel(),"unexpected direction read");
+                    return readDirection;
+                case "getPower":
+                    check(role.wheel(),"unexpected power read");
+                    return command;
+                case "getMode":
+                    check(role.wheel(),"unexpected mode read");
+                    return readMode;
                 case "getPosition": return position;
                 case "setDirection":
                 case "setMode":
@@ -940,7 +955,62 @@ public final class HubContract {
         groups++;
     }
 
+    private static void wheelInspection() {
+        org.firstinspires.ftc.teamcode.drive.WheelSurvey.Frame frame=
+                new org.firstinspires.ftc.teamcode.drive.WheelSurvey.Frame();
+        for (boolean alias:new boolean[]{false,true}) {
+            Bench b=new Bench(alias);
+            Hub inspect=Hub.wheelInspection(b);
+            check(inspect.ports.driveBlock().isEmpty(),"name binding");
+            for (int mask=0;mask<16;mask++) {
+                for (Role r:Role.values()) if (r.wheel()) {
+                    Wire w=b.wire(r);
+                    w.readDirection=(mask&(1<<r.ordinal()))==0?Direction.FORWARD:Direction.REVERSE;
+                    w.tickOffset=(mask-8)*400;
+                }
+                inspect.wheelRead(frame);
+                check(frame.issue.isEmpty(),frame.issue);
+                for (int i=0;i<4;i++) {
+                    check(frame.direction[i]==((mask&(1<<i))==0?1:-1),"sign "+mask);
+                    check(frame.ticks[i]==100+i+(mask-8)*400 && frame.mode[i]==1,"ticks");
+                }
+            }
+            b.wire(Role.FL).readMode=DcMotor.RunMode.STOP_AND_RESET_ENCODER;
+            inspect.wheelRead(frame);
+            check(frame.issue.equals("CHECK_MODE FL"),"reset must block");
+            b.wire(Role.FL).readMode=DcMotor.RunMode.RUN_TO_POSITION;
+            inspect.wheelRead(frame);
+            check(frame.issue.equals("CHECK_MODE FL"),"position mode must block");
+            b.wire(Role.FL).readMode=DcMotor.RunMode.RUN_USING_ENCODER;
+            for (double value:new double[]{-1,.001,Double.NaN}) {
+                b.wire(Role.BR).command=value;
+                inspect.wheelRead(frame);
+                check(frame.issue.equals("POWER_REPORTED BR"),"nonzero or unknown");
+            }
+            b.wire(Role.BR).command=0;
+            b.wire(Role.FR).rejectCounter=true;
+            inspect.wheelRead(frame);
+            check(frame.issue.startsWith("READ_ERROR"),"partial sample must fail");
+            b.wire(Role.FR).rejectCounter=false;
+            new Hub(b,Mode.NAMED).wheelRead(frame);
+            check(frame.issue.equals("INSPECT_ONLY"),"must be read only");
+            try { inspect.prepare(Role.FL,false); throw new AssertionError("initialization accepted"); }
+            catch (IllegalStateException expected) { check(expected.getMessage().equals("READ_ONLY"),"write lock"); }
+            try { inspect.position(0);throw new AssertionError("gate write accepted"); }
+            catch (IllegalStateException expected) { check(expected.getMessage().equals("READ_ONLY"),"gate lock"); }
+            b.devices.put("frontRight",b.devices.get("backRight"));
+            Hub.wheelInspection(b).wheelRead(frame);
+            check(!frame.issue.isEmpty(),"alias or duplicate");
+            b.devices.remove("frontLeft");
+            b.devices.remove("frontRight");
+            Hub.wheelInspection(b).wheelRead(frame);
+            check(!frame.issue.isEmpty() && b.writes()==0,"missing wheel and no actuator writes");
+        }
+        groups++;
+    }
+
     public static void main(String[] args) {
+        wheelInspection();
         passive();
         diagnostics();
         inspectionFaults();
