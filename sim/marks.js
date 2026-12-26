@@ -1,8 +1,9 @@
 /* Label and review contracts mirror tools/vision/field_eval.py. Decode at most one bitmap at once. */
 (() => {
   'use strict';
-  const kinds={POLLEN:'POLLEN',RED_NECTAR:'Красный NECTAR',BLUE_NECTAR:'Синий NECTAR'};
-  const palette={POLLEN:'#ffdc26',RED_NECTAR:'#ff6069',BLUE_NECTAR:'#53b7ff'};
+  const kinds={POLLEN:'POLLEN',RED_NECTAR:'Красный NECTAR',BLUE_NECTAR:'Синий NECTAR',BLACK:'Чёрный · BB9.5'};
+  const palette={POLLEN:'#ffdc26',RED_NECTAR:'#ff6069',BLUE_NECTAR:'#53b7ff',BLACK:'#d0c4f6'};
+  const separate='Соберите два отдельных набора для чёрных и цветных мячей.';
   const splits={tune:'Настройка',test:'Проверка',example:'Пример'};
   const header='image,scenario,split,width,height,class,cx,cy,radius';
   const fileName=/^[\p{L}\p{N}_][\p{L}\p{N}_ ().-]{0,115}\.(png|jpe?g)$/iu;
@@ -20,6 +21,7 @@
     require(Object.hasOwn(kinds,key) && Number.isFinite(x) && Number.isFinite(y) && positive(r) &&
       x>=0 && y>=0 && x<item.w && y<item.h && r<=Math.max(item.w,item.h),'Проверьте класс, центр и радиус.');
     require(item.points.length<56,'В одном кадре до 56 мячей.');
+    require(item.points.every(p=>(p[0]==='BLACK')===(key==='BLACK')),separate);
     for(const [,a,b,c] of item.points)
       require(Math.hypot(x-a,y-b)>=.4*Math.min(r,c),'Здесь уже есть центр. Удалите старую отметку или уточните положение.');
   }
@@ -29,7 +31,10 @@
   const ready=item=>!!item && (item.none || item.points.length>0);
   function sameSeries(items) {
     const set=new Map();
+    const colors=new Set();
     for(const r of items) {
+      for(const p of r.points||[])colors.add(p[0]==='BLACK');
+      require(colors.size<=1,separate);
       require(validSet(r.series,r.split),'В коде серии допустимы буквы, цифры, _ и дефис. Начните с буквы, цифры или _.');
       require(!set.has(r.series)||set.get(r.series)===r.split,'Серия «'+r.series+'» попала в разные выборки. Для проверки снимите отдельную серию.');
       set.set(r.series,r.split);
@@ -77,28 +82,52 @@
     const data=JSON.parse(json);
     require(data?.format==='Temirobot field-eval 1' && Array.isArray(data.details) && data.details.length===items.length &&
       /^[a-f0-9]{64}$/.test(data.source),'Нужен новый отчёт field_eval.py ровно по открытым кадрам.');
-    const byName=new Map(items.map(r=>[r.name,r])),result=new Map();
+    const byName=new Map(items.map(r=>[r.name,r])),result=new Map(),before=new Map();
+    const model=data.model??'BB26.3', mode=data.mode??'stills';
+    const black=model==='BB9.5', ordered=mode==='ordered',capacity=black?8:4;
+    require(['BB9.5','BB26.3'].includes(model) && ['stills','ordered'].includes(mode),'Неизвестный режим анализа.');
     for(const row of data.details) {
       const item=byName.get(row.image);
       require(item && ready(item) && !result.has(item.name) && item.series===row.scenario && item.split===row.split &&
         item.w===row.width && item.h===row.height && JSON.stringify(row.truth)===JSON.stringify(item.points),
         'Разметка и отчёт различаются. Откройте исходные снимки и соответствующий labels.csv.');
       const bad='Повреждённая строка отчёта для '+item.name+'.';
-      require(Number.isInteger(row.flags) && row.flags>=0 && row.flags<=7 &&
-        Number.isInteger(row.count) && row.count>=0 && row.count<=12 && Array.isArray(row.missed) &&
+      require(row.truth.every(p=>(p[0]==='BLACK')===black) &&
+        Number.isInteger(row.flags) && row.flags>=0 && row.flags<=(black?0:7) &&
+        Number.isInteger(row.count) && row.count>=0 && row.count<=(black?8:12) && Array.isArray(row.missed) &&
         row.missed.length+row.correct===item.points.length && new Set(row.missed).size===row.missed.length &&
         row.missed.every(i=>Number.isInteger(i) && i>=0 && i<item.points.length) && Array.isArray(row.predictions) &&
-        row.predictions.length<=Math.min(4,row.count) &&
+        row.predictions.length===((row.flags&3)?0:Math.min(capacity,row.count)) &&
         row.predictions.filter(p=>p.matched===true).length===row.correct,bad);
       for(const p of row.predictions) {
         require(typeof p.matched==='boolean' && Object.hasOwn(kinds,p.label) && Number.isFinite(p.cx) && Number.isFinite(p.cy) &&
           p.cx>=-.5 && p.cy>=-.5 && p.cx<item.w && p.cy<item.h && positive(p.r) && p.r<=item.w &&
-          Number.isFinite(p.confidence) && p.confidence>=0 && p.confidence<=1,bad);
+          (p.label==='BLACK')===black &&
+          (black?p.confidence===null:Number.isFinite(p.confidence) && p.confidence>=0 && p.confidence<=1),bad);
+      }
+      if(ordered) {
+        const prior=before.get(row.scenario),prev=prior?.index;
+        const parts=/^(.*?)([0-9]{1,10})\.(?:jpe?g|png)$/i.exec(item.name);
+        require(parts && !/\d$/.test(parts[1]) && +parts[2]===row.index &&
+          (!prior || (row.index>prev && parts[1]===prior.prefix && item.w===prior.w && item.h===prior.h)),bad);
+        require(row.phase===(!prior?'FIRST':prev+1===row.index?'NEXT':'GAP'),bad);
+        before.set(row.scenario,{index:row.index,prefix:parts[1],w:item.w,h:item.h});
+        const a=row.isolated;
+        const indices=ids=>Array.isArray(ids) && ids.length===new Set(ids).size &&
+          ids.every(n=>Number.isInteger(n)&&n>=0&&n<row.truth.length);
+        require(a && [a.tp,a.fp,a.fn].every(v=>Number.isInteger(v)&&v>=0) &&
+          a.tp+a.fp<=capacity && a.tp+a.fn===row.truth.length &&
+          indices(row.gained) && indices(row.lost) && a.tp+row.gained.length-row.lost.length===row.correct &&
+          row.gained.every(n=>!row.missed.includes(n)) && row.lost.every(n=>row.missed.includes(n)),bad);
+        if(row.phase!=='NEXT')require(!row.gained.length && !row.lost.length && a.tp+a.fp===row.predictions.length,bad);
       }
       require(await fileHash(item.file)===row.file_sha256,'Изображение изменилось после расчёта отчёта. Проверьте '+item.name+'.');
       result.set(item.name,row);
     }
     result.version=data.source;
+    result.ordered=ordered;
+    result.model=model;
+    require(!ordered||Array.from(result.values()).some(r=>r.phase==='NEXT'),'В отчёте нет соседних кадров.');
     return result;
   }
   /* Check dimensions before decoding and ignore rotation metadata, as does IMREAD_IGNORE_ORIENTATION. */

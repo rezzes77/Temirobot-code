@@ -6,7 +6,7 @@
   const M=T.marks;
   const current=()=>items[index];
   let items=[], index=0, version=0, busy=false, active=false, bitmap=null, drag=null, dirty=false, reviews=null, currentKind='POLLEN';
-  const short={POLLEN:'P',RED_NECTAR:'R',BLUE_NECTAR:'B'};
+  const short={POLLEN:'P',RED_NECTAR:'R',BLUE_NECTAR:'B',BLACK:'K'};
   const warn=text=>message($('mark-error'),text);
   function unsaved(ev) {
     if(!dirty) return;
@@ -55,7 +55,7 @@
         point(p,(missed?'× ':'')+short[p[0]]+(i+1),{miss:missed});
       });
       if(row) for(const a of row.predictions) point([a.label,a.cx,a.cy,a.r],
-        (a.matched?'✓ ':'+ ')+short[a.label]+' '+pct(a.confidence,1,0),{pred:true,color:a.matched?'#68ebba':'#ffb183'});
+        (a.matched?'✓ ':'+ ')+short[a.label]+(a.confidence==null?'':' '+pct(a.confidence,1,0)),{pred:true,color:a.matched?'#68ebba':'#ffb183'});
       if(drag) point(drag.point,short[drag.point[0]]+' · '+num(drag.point[3],1));
     }
     $('mark-canvas').setAttribute('aria-label',item.name+' · '+item.w+' × '+item.h+' · меток '+item.points.length);
@@ -103,7 +103,9 @@
     if(!bitmap || reviews || busy) return;
     const item=current();
     try {
-      M.validatePoint(item,p);capture(item);M.add(item,p);
+      M.validatePoint(item,p);
+      M.sameSeries([...items,{...item,points:[p]}]);
+      capture(item);M.add(item,p);
       $('mark-raw').checked=false;
       for(const id of ['mark-x','mark-y','mark-radius']) $(id).value='';
       afterChange();
@@ -132,12 +134,19 @@
   }
   function reviewNote(item) {
     const d=reviews.get(item.name);
-    const predictions=d.predictions.map(a=>[M.kinds[a.label],(a.matched?'Верно':'Лишнее')+' · '+pct(a.confidence)]);
+    const predictions=d.predictions.map(a=>[M.kinds[a.label],(a.matched?'Верно':'Лишнее')+
+      (a.confidence==null?'':' · '+pct(a.confidence))]);
     const notes=[];
     if(d.flags&3) notes.push('Пакет отклонён.');
     if(d.flags&4) notes.push('Синий фон может мешать.');
-    if(d.count>4) notes.push('В координатах доступны только первые четыре из '+d.count+'.');
-    return group('stack',subtitle('Проверка модели',item.split),
+    if(reviews.model==='BB9.5')notes.push('Скрипт не передаёт уверенность.');
+    else if(d.count>4) notes.push('В координатах доступны только первые четыре из '+d.count+'.');
+    if(reviews.ordered) {
+      notes.push({FIRST:'Первый кадр серии.',NEXT:'Учтён предыдущий кадр.',GAP:'Разрыв нумерации. История сброшена.'}[d.phase]);
+      if(d.gained.length)notes.push('Только в серии найдены метки '+d.gained.map(i=>i+1).join(', ')+'.');
+      if(d.lost.length)notes.push('При отдельной проверке видны ещё метки '+d.lost.map(i=>i+1).join(', ')+'.');
+    }
+    return group('stack',subtitle('Проверка модели',reviews.model),
       info([['Правильно',String(d.correct)],['Пропуски',String(d.missed.length)],['Лишние цели',String(d.predictions.length-d.correct)],...predictions]),
       note('Сплошные линии — разметка, пунктир — предсказания. × означает пропуск, + обозначает лишнюю цель. '+notes.join(' ')));
   }
@@ -146,14 +155,29 @@
     if(!reviews) {out.replaceChildren();return;}
     const split=new Map();
     for(const d of reviews.values()) {
-      if(!split.has(d.split)) split.set(d.split,{n:0,tp:0,fp:0,fn:0});
+      if(!split.has(d.split)) split.set(d.split,{n:0,tp:0,fp:0,fn:0,isolated:{tp:0,fp:0,fn:0},gaps:0,gained:0,lost:0});
       const row=split.get(d.split);
       row.n++;row.tp+=d.correct;row.fp+=d.predictions.length-d.correct;row.fn+=d.missed.length;
+      if(reviews.ordered) {
+        for(const key of ['tp','fp','fn'])row.isolated[key]+=d.isolated[key];
+        row.gaps+=Number(d.phase==='GAP');row.gained+=d.gained.length;row.lost+=d.lost.length;
+      }
     }
-    out.replaceChildren(subtitle('Сверка с отчётом','Версия скрипта · '+reviews.version.slice(0,12)),
+    const metrics=(name,n,a)=>[name,n,a.tp,a.fp,a.fn,pct(a.tp,a.tp+a.fp),pct(a.tp,a.tp+a.fn)];
+    const rows=[];
+    for(const [key,a] of split) {
+      rows.push(metrics(M.splits[key]+(reviews.ordered?' · серия':''),a.n,a));
+      if(reviews.ordered)rows.push(metrics(M.splits[key]+' · по одному',a.n,a.isolated));
+    }
+    out.replaceChildren(subtitle('Сверка с отчётом',reviews.model+' · '+reviews.version.slice(0,12)),
       T.layout.table(['Выборка','Кадры','TP','FP','FN','Точность','Полнота'],
-        [...split].map(([key,a])=>[M.splits[key],a.n,a.tp,a.fp,a.fn,pct(a.tp,a.tp+a.fp),pct(a.tp,a.tp+a.fn)]),'Метрики детектора'),
+        rows,'Метрики детектора'),
       note('Не подстраивайте пороги по контрольной выборке. После просмотра ошибок для нового решения соберите отдельную проверку.'));
+    if(reviews.ordered) {
+      for(const [key,a] of split)out.append(note(M.splits[key]+' · только в серии '+a.gained+
+        ' · только по одному '+a.lost+' · разрывов нумерации '+a.gaps+'.'));
+      out.append(note('В обеих строках одни и те же снимки. Первый кадр и кадр после разрыва всегда обрабатываются без истории.'));
+    }
   }
   function refresh() {
     const activeItem=current(),locked=!!reviews,has=!!activeItem,ready=items.filter(M.ready).length;
@@ -331,7 +355,7 @@
     if(ev.key==='Escape') cancel();
     else if(ev.key==='ArrowLeft' && index>0) selectFile(index-1);
     else if(ev.key==='ArrowRight' && index+1<items.length) selectFile(index+1);
-    else if(['1','2','3'].includes(ev.key)) selectKind(Object.keys(M.kinds)[Number(ev.key)-1]);
+    else if(['1','2','3','4'].includes(ev.key)) selectKind(Object.keys(M.kinds)[Number(ev.key)-1]);
     else if(ev.code==='KeyZ') undo();
     else return;
     ev.preventDefault();
@@ -344,7 +368,8 @@
       e('p',null,'4. Сохраните labels.csv в папку со снимками. Для продолжения выберите те же снимки и откройте CSV. Для расчёта используйте новый путь отчёта.'),
       e('pre',{class:'example-cmd'},'.venv/bin/python -B tools/vision/field_eval.py снимки/labels.csv --out снимки/оценка.json'),
       e('p',null,'5. В той же вкладке нажмите «Сверить с JSON». Отчёт должен относиться ко всем открытым кадрам. Проверьте отдельно лишние цели и пропуски, включая фон без мячей.'),
-      note('Горячие клавиши вне полей ввода — 1, 2, 3 для цвета, Z для отмены, стрелки для смены кадра. Снимки не записываются в проект или в память браузера после закрытия страницы.'));
+      e('p',null,'Для BB9.5 выберите чёрный мяч и отдельный набор. Если в нём только пустые кадры, добавьте --black. Для кадров одной съёмки с именами floor_001.png, floor_002.png добавьте --ordered. Разрыв нумерации сбрасывает историю.'),
+      note('Вне полей ввода нажимайте 1, 2, 3 для сезонных цветов, 4 для чёрного, Z для отмены. Стрелки меняют кадр. Страница не сохраняет снимки после закрытия.'));
   }
   T.modules.labels={init(){
     const files=input('mark-input','.png,.jpg,.jpeg,image/png,image/jpeg',addFiles,true);
@@ -384,7 +409,7 @@
       e('p',{id:'mark-error',role:'alert',class:'error',hidden:true}),
       e('section',{id:'mark-score',class:'block',hidden:true}),
       group('mark-grid',group('stack',group('mark-area',nav,canvas,stat),
-          note('Снимки показаны без поворота по EXIF, в системе координат OpenCV. P означает POLLEN, R и B — красный и синий NECTAR. Перед закрытием сохраните разметку.')),
+          note('Ориентация исходных пикселей без поворота EXIF. P, R, B обозначают POLLEN и два цвета NECTAR. K обозначает чёрный тренировочный мяч. Для BB9.5 используйте отдельный набор. Перед закрытием сохраните CSV.')),
         group('stack',block(subtitle('Набор',e('span',{id:'mark-meter'})),group('series-fields',series,e('label',null,'Выборка',split)),
           group('actions',apply,note('Задайте серию для выбранного кадра или всего набора.'))),
           block(buildToolbar(),e('div',{id:'mark-list'}),

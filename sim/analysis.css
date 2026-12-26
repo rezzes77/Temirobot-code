@@ -242,7 +242,7 @@
 #mark-toolbar { min-width:0 }
 #mark-kinds { display:grid; gap:6px; grid-template-columns:minmax(0,1fr) minmax(0,1fr) }
 #mark-kinds button { width:100%; font-size:13px; font-weight:560; gap:7px; min-height:43px; border-radius:8px; border:1px solid var(--line) }
-#mark-kinds button:first-child { grid-column:1/-1 }
+#mark-kinds button { padding-inline:6px }
 #mark-kinds button[aria-pressed=true] { background:#193337; color:white; border-color:#193337 }
 #mark-kinds .dot { border:1px solid #15262a25; width:12px; height:12px }
 #mark-toolbar .actions { margin-top:10px; gap:6px }

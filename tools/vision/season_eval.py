@@ -8,7 +8,6 @@ import math
 import os
 from pathlib import Path
 import platform
-import resource
 import statistics
 import sys
 import time
@@ -198,9 +197,15 @@ def compare(split,replicas,learned,packets=None):
                         if packets is not None:
                             packets.write(json.dumps({'ts':1000+packet[1]*30,'pID':1,'v':int(bool(packet[2]) and not packet[14]),
                                 'cl':4,'tl':13,'PythonOut':packet,'pipelineType':'Python'},separators=(',',':'))+'\n')
-    mem=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    # field_eval also imports this module on Windows. The host RAM probe is optional.
+    try:
+        import resource
+        mem=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        peak=round(mem/(1024*1024 if sys.platform=='darwin' else 1024),2)
+    except ImportError:
+        peak=None
     return {'snapScriptCPUPercentOfOneCore':round(core_ns*100/elapsed_ns,2),
-            'peakWholeBenchmarkMiB':round(mem/(1024*1024 if sys.platform=='darwin' else 1024),2),
+            'peakWholeBenchmarkMiB':peak,
             'methods':{k:all_stats[k].report() for k in METHODS},
             'scenes':{k:v.report() for k,v in by_kind.items()},'colors':{k:v.report() for k,v in by_class.items()}}
 
