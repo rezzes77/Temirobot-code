@@ -52,6 +52,7 @@ public final class Rig implements OutputGuard.Sink, OutputGuard.Check, Session.S
     static Inputs input(long at) {
         Inputs i=new Inputs();
         i.link=i.driver.linked=i.stationary=i.positionValid=i.cameraAvailable=true;
+        i.driver.id=1;
         i.xCm=i.headingDeg=i.yawRate=0; i.obstacleCm=100;
         Mechanisms.Input m=i.sensors;
         m.sampleMs=at; m.entry=m.exit=m.atGate=false; m.home=true;

@@ -11,12 +11,15 @@ import org.firstinspires.ftc.teamcode.vision.VisionSample;
 
 /** Per START. State never crosses the AUTO to TELEOP boundary. No Android APIs. */
 public final class Controller {
-    public enum Mode { INSPECT, DRY, PORT, TELEOP, AUTO, NAMED }
+    public enum Mode { INSPECT, DRY, PORT, TELEOP, AUTO, NAMED, MANUAL }
+    public static final int AUTO_MS=30_000, TELEOP_MS=120_000;
+    public static int periodMs(Mode mode) { return mode==Mode.AUTO ? AUTO_MS : TELEOP_MS; }
     private final Mode mode;
     private final boolean driveOnly;
     private final Ports ports;
     private final Profile p;
     private final Drive drive;
+    private final PracticeControl practice;
     private final long start, deadline;
     private final Mechanisms mechanisms;
     private final Route route;
@@ -32,8 +35,9 @@ public final class Controller {
 
     public Controller(Mode mode, Ports ports, Plan plan, long now) {
         this.mode=mode; this.ports=ports; this.p=ports.p; start=last=now;
-        deadline=start+(mode==Mode.AUTO ? 30000 : 120000)-p.stopMarginMs;
+        deadline=start+periodMs(mode)-p.stopMarginMs;
         drive=new Drive(p);
+        practice=mode==Mode.MANUAL ? new PracticeControl(ports,drive) : null;
         field=p.fieldRelative;
         selected=p.benchRole;
         boolean auto=mode==Mode.AUTO;
@@ -44,12 +48,15 @@ public final class Controller {
     }
     public boolean driveOnly() { return driveOnly; }
     public int driverId() { return driverId; }
+    public boolean manualGateEnabled() { return practice!=null && practice.gateEnabled(); }
+    void manualVeto() { if (practice!=null) practice.interrupt(); }
     public String blocked() { return blocked; }
     public boolean pollenMode() { return route != null && route.pollenMode(); }
     public Mechanisms.Output lastStatus() { return prior; }
     private String block(Plan plan) {
         if (mode==Mode.INSPECT) return "READ_ONLY";
-        if (p.wheelsByName != (mode==Mode.NAMED)) return "PROFILE_MODE";
+        if (p.wheelsByName != (mode==Mode.NAMED || mode==Mode.MANUAL)
+                || p.manualByName != (mode==Mode.MANUAL)) return "PROFILE_MODE";
         if (!p.timesOk()) return "TIMING";
         if (mode==Mode.DRY) return "";
         if (!ports.conflict.isEmpty()) return ports.conflict;
@@ -83,23 +90,41 @@ public final class Controller {
             && Math.abs(v.bearingDeg)<=p.yawToleranceDeg && Math.abs(v.rangeCm-c.chosenCm)<=p.rangeToleranceCm;
     }
 
+    private boolean expired(long now) {
+        return now>=deadline || now<last || now-last>p.maxTickMs || now<start;
+    }
+    // A cycle that is already too late must not wait on another read from the Hub.
+    Command beforeRead(long now) {
+        if (finished) return new Command(now).stop(haltReason);
+        return expired(now) ? halt(new Command(now),"DEADLINE_OR_GAP") : null;
+    }
     public Command step(long now, Inputs in) {
         Command out=new Command(now);
-        long dt=now-last; last=now;
+        long dt=now-last;
         if (finished) return out.stop(haltReason);
         if (in.stop) return halt(out,"STOP");
         if (!blocked.isEmpty()) return halt(out,blocked);
         if (!in.link) return halt(out,"LINK");
-        if (now>=deadline || dt<0 || dt>p.maxTickMs || now<start) return halt(out,"DEADLINE_OR_GAP");
+        if (expired(now)) return halt(out,"DEADLINE_OR_GAP");
+        last=now;
         boolean auto=mode==Mode.AUTO;
         Pad g=in.driver;
-        if (mode==Mode.NAMED && driverId<0 && !g.linked) {
+        if (p.wheelsByName && driverId<0 && !g.linked) {
             out.reason="ASSIGN_GP1";
             return out;
         }
         if (!auto && !g.valid()) return halt(out,"PAD");
+        if (mode==Mode.TELEOP || mode==Mode.PORT) {
+            if (g.id<0 || (driverId>=0 && g.id!=driverId)) return halt(out,"PAD_CHANGED");
+            if (driverId<0 && g.neutral(p.deadband)) driverId=g.id;
+        }
         out.expiresMs=Math.min(deadline, now+p.leaseMs);
         if (mode==Mode.NAMED) return namedDrive(dt,g,out);
+        if (mode==Mode.MANUAL) {
+            if (g.id<0 || (driverId>=0 && g.id!=driverId)) return halt(out,"PAD_CHANGED");
+            if (driverId<0 && g.neutral(p.deadband)) driverId=g.id;
+            return practice.step(now,dt,deadline,g,out);
+        }
         out.simulated=mode==Mode.DRY;
         out.bench=mode==Mode.PORT ? selected : null;
         if (!armed || !neutral) {
@@ -119,7 +144,7 @@ public final class Controller {
             return out;
         }
         if (driveOnly) {
-            route.step(now,30000-(now-start),in,out,prior,false,false,false);
+            route.step(now,AUTO_MS-(now-start),in,out,prior,false,false,false);
             if (out.halt) return halt(out,out.reason);
             prior=out.mech;
             prior.low=prior.high=p.lane().onboard+p.lane().outsideControlled;
@@ -142,7 +167,7 @@ public final class Controller {
         else if (stillSince<0) stillSince=now;
         m.stationary=in.stationary && stillSince>=0 && now-stillSince>=p.settledMs;
         if (auto) {
-            route.step(now,30000-(now-start),in,out,prior,cell,pollen,cell && pose(v));
+            route.step(now,AUTO_MS-(now-start),in,out,prior,cell,pollen,cell && pose(v));
             if (out.halt) return halt(out,out.reason);
         } else {
             manual(now,dt,in,out,cell,pollen);

@@ -50,8 +50,14 @@ def check():
     require(names=={
         "Temirobot Driver":("TeleOp","Match"),
         "Temirobot Drive":("TeleOp","Practice"),
+        "Temirobot Manual":("TeleOp","Practice"),
         "Temirobot Auto":("Autonomous","Match"),
         "Temirobot Inspect":("TeleOp","Diagnostics"),
+        "Temirobot IntakeCheck":("TeleOp","Diagnostics"),
+        "Temirobot FeederCheck":("TeleOp","Diagnostics"),
+        "Temirobot ShooterCheck":("TeleOp","Diagnostics"),
+        "Temirobot VisionCheck":("TeleOp","Diagnostics"),
+        "Temirobot AutoCheck":("TeleOp","Diagnostics"),
         "Temirobot DryRun":("TeleOp","Diagnostics")},str(names))
     require("PortCheck.java" in skipped,"PortCheck must stay disabled in the portable build")
     require(not any("teamcode (2)" in p.read_text() or "../tests" in p.read_text()

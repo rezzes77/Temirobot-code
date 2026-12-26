@@ -1,5 +1,7 @@
 # Как проверить захват и подать один POLLEN
 
+Этот документ описывает измеряемый профиль Match. Отдельный [тренировочный режим Manual](BIOBUZZ_PRACTICE.md) даёт команды по именам. Он не определяет RPM, количество мячей или результат попытки.
+
 **Статус на Mac** — программные сценарии проверены. Железо, диапазоны, времена, обороты, токи и работа датчиков требуют измерений. В профиле `T1-passive` разрешения сняты. Не переносите числа из [тестового стенда JVM](../tests/mechanisms/Fixture.java) в робот.
 
 Один цикл приходит из [Controller.java](../android/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/core/Controller.java) в [Mechanisms.step](../android/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/scoring/Mechanisms.java). [Hub](../android/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/hardware/Hub.java) читает физические входы. [OutputGuard](../android/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/core/OutputGuard.java) проверяет и применяет команды. Все параметры для конкретного робота задают в [Profile.robot()](../android/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/config/Profile.java) через `p.mechanisms` и назначение физических ролей. После изменения нужен новый номер профиля и повтор проверок.

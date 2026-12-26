@@ -29,8 +29,12 @@ public final class Ports {
     public Ports(Profile p, Lookup lookup) {
         this.p = p;
         for (Role role : Role.values()) {
-            // Other named DC motors are inspected for collisions only, never authorized.
-            if (p.wheelsByName && !role.motor()) { blocks.put(role,"DRIVE_ONLY"); continue; }
+            // Inspect all named DC motors for collisions, including the disabled spinner.
+            boolean manualOutput=p.manualByName && (role==Role.INTAKE || role.roller() || role==Role.GATE);
+            if (p.wheelsByName && !role.motor() && !manualOutput) {
+                blocks.put(role,p.manualByName ? "UNUSED" : "DRIVE_ONLY");
+                continue;
+            }
             Pin pin = p.pins.get(role);
             Device first = pin.name.isEmpty() ? null : lookup.find(role, pin.name);
             Device other = pin.alias.isEmpty() ? null : lookup.find(role, pin.alias);
@@ -42,8 +46,8 @@ public final class Ports {
             if (d == null) { blocks.put(role, "MISSING " + role); continue; }
             found.put(role, d);
             if (p.wheelsByName) {
-                if (!role.wheel()) blocks.put(role, "DRIVE_ONLY");
-                else if (pin.sign!=1 && pin.sign!=-1) blocks.put(role,"SIGN "+role);
+                if (!role.wheel() && !manualOutput) blocks.put(role,p.manualByName ? "DISABLED" : "DRIVE_ONLY");
+                else if (role.motor() && pin.sign!=1 && pin.sign!=-1) blocks.put(role,"SIGN "+role);
             } else if (pin.connection.isEmpty()) blocks.put(role, "UNVERIFIED " + role);
             else if (!pin.connection.equals(d.address)) conflict = "PORT " + role;
             else if ((role.motor() || role.type().equals("DIGITAL")) && pin.sign != 1 && pin.sign != -1)
@@ -69,17 +73,25 @@ public final class Ports {
         return "";
     }
     public String intakeReason() {
+        if (p.manualByName) return block(Role.INTAKE);
         String why=p.mechanisms.intakeBlock();
         if (!why.isEmpty()) return why;
         if (!ok(Role.INTAKE)) return block(Role.INTAKE);
         return p.mechanisms.entrySensor ? block(Role.ENTRY) : "";
     }
     public String rollerReason() {
+        // Manual shooting requires the complete pair and gate, independently of the intake.
+        if (p.manualByName) {
+            if (!ok(Role.LEFT)) return block(Role.LEFT);
+            if (!ok(Role.RIGHT)) return block(Role.RIGHT);
+            return block(Role.GATE);
+        }
         String why=p.mechanisms.rollerBlock();
         if (!why.isEmpty()) return why;
         return !ok(Role.LEFT) ? block(Role.LEFT) : block(Role.RIGHT);
     }
     public String feedReason() {
+        if (p.manualByName) return rollerReason();
         String why=p.mechanisms.feedBlock();
         if (!why.isEmpty()) return why;
         if (!rollers()) return rollerReason();

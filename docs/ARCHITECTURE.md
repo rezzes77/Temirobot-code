@@ -3,7 +3,7 @@
 Начните с [каталога Java](../android/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/). В Android Studio модули FtcRobotController и TeamCode берутся из одного проекта. Каркас, регистрация через аннотации и приложение взяты у FIRST. Оригинальный фрагмент teamcode (2) не участвует в сборке. Чистые классы приложения и тесты используют один исходный текст, без копирования алгоритмов.
 
 ```text
-PracticeDrive / Driver / MatchAuto / Inspect / DryRun / PortCheck
+PracticeDrive / PracticeManual / Driver / MatchAuto / Inspect / DryRun / PortCheck
              ↓
       RobotMode (INIT / START / STOP / finally)
              ↓
@@ -11,7 +11,7 @@ PracticeDrive / Driver / MatchAuto / Inspect / DryRun / PortCheck
              ↓
    Session.tick → Controller.step(now, inputs)
                 ↙           ↓             ↘
-       Drive.manual      Route          Mechanisms
+       Drive.manual      Route          Mechanisms / PracticeControl
                 ↘           ↓             ↙
            Command на один короткий интервал
              ↓
@@ -19,6 +19,12 @@ PracticeDrive / Driver / MatchAuto / Inspect / DryRun / PortCheck
              ↓
      DS + ограниченная очередь Recorder
 ```
+
+В [Manual](BIOBUZZ_PRACTICE.md) класс PracticeControl использует старые команды мощности в отдельной ветке Controller. Ветка Match работает со скоростью в тиках в секунду и проверяет вход, положение заслонки, оба энкодера и выход. Маршрут ограничивает срок начала каждого захвата и выдачи с учётом резерва парковки. Время ожидания первого кадра входит в общий лимит подбора. Отсчёт застревания начинается с поступательной команды.
+
+Пять отдельных классов *Check, кроме скрытого PortCheck, наследуют DiagnosticMode. Они создают Hub в режиме INSPECT и не создают Session и OutputGuard. VisionCheck получает только необработанные метки по отдельной команде. Диагностика не меняет флаги Profile.robot().
+
+Контроллер использует монотонное время. RobotMode берёт последний отсчёт перед подтверждённой проверкой INIT, чтобы длительный вызов на границе START не продлевал период. При опоздании Session останавливает выходы до нового чтения Hub. Перед каждой записью OutputGuard проверяет срок команды. В ветке Match время чтения энкодеров учитывает задержку предыдущих датчиков, срок команд остаётся привязан к началу такта.
 
 ## Пять правил, которые надо сохранить при правках
 

@@ -153,6 +153,10 @@ public final class CoreTest {
         i=input(140); i.driver.forward=1; ok(r.step(140,i).quiet(),"B requires neutral");
         i=input(160); i.driver.linked=false;
         ok(r.step(160,i).halt && r.step(180,input(180)).halt,"no link latch");
+        r=new Rig(p,Mode.TELEOP,Plan.HOLD);
+        r.step(0,input(0)); i=input(20); i.driver.forward=1; r.step(20,i);
+        i=input(40); i.driver.id++; i.driver.y=true;
+        ok(r.step(40,i).reason.equals("PAD_CHANGED") && r.off(),"swapped GP1 inherits no command");
     }
     static void assistance() {
         Profile p=robot(); p.fieldRelative=true;
@@ -235,6 +239,12 @@ public final class CoreTest {
         ok(!r.off(),"powered"); r.badRead=true; r.clock=40;
         ok(s.tick(40).halt && r.off(),"read fail");
         s.close();s.close();ok(r.released && s.tick(60).halt,"resource release");
+        r=new Rig(robot(),Mode.TELEOP,Plan.HOLD);
+        s=new Session(r,r.control,r.guard);r.provided=input(0);s.tick(0);
+        r.clock=20;r.provided=in;s.tick(20);
+        r.badRead=true; r.clock=141;
+        ok(s.tick(141).reason.equals("DEADLINE_OR_GAP") && s.latest==null && r.off(),"stop before blocking read");
+        s.close();
         for(int k=0;k<5;k++) {
             r=new Rig(robot(),Mode.TELEOP,Plan.HOLD); r.step(0,input(0));r.clock=20;
             Command c=r.control.step(20,input(20));

@@ -433,6 +433,26 @@ public final class MechanismsTest {
         check(r.o.fault && quiet(r.o), "encoder disconnect");
     }
 
+    private static void encoderReadDelays() {
+        Rig r = new Rig(1);
+        r.spin();
+        r.frozen=true;
+        for (int n=1;n<=12;n++) {
+            // The loop is periodic but the IMU and distance reads delay alternate samples.
+            r.i.encoderDelayMs=(n%2)*8;
+            int measuredAt=20*n+(int)r.i.encoderDelayMs;
+            r.i.leftTicks=measuredAt;
+            r.i.rightTicks=(int)Math.round(measuredAt*.9);
+            r.tick(20);
+            check(!r.o.fault,"variable Hub latency");
+        }
+        check(r.o.ready && r.strokes==0,"both rollers stable under jitter");
+        r.i.encoderDelayMs=r.c.maxSampleMs;
+        r.i.fire=true;
+        r.tick(20);
+        check(r.o.fault && r.o.reason.equals("ENCODER_DELAY") && quiet(r.o),"late pair cannot authorize");
+    }
+
     private static void clocksAndTicks() {
         Rig r = new Rig(1);
         r.spin();
@@ -832,6 +852,7 @@ public final class MechanismsTest {
         test("reverse and empty", MechanismsTest::reverseAndEmpty);
         test("reconciliation", MechanismsTest::sensorReconciliation);
         test("velocity", MechanismsTest::velocity);
+        test("encoder read delays", MechanismsTest::encoderReadDelays);
         test("clocks and encoder positions", MechanismsTest::clocksAndTicks);
         test("last moment", MechanismsTest::lastMoment);
         test("one shot", MechanismsTest::oneShot);

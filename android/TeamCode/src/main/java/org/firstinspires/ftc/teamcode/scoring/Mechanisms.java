@@ -121,6 +121,8 @@ public final class Mechanisms {
         public boolean safePickup, poseOk, allianceOk, intakeOk, rollersOk, gateOk, stationary;
         public Boolean entry, atGate, exit, home;
         public long sampleMs = -1;
+        // Offset of the encoder pair inside this read. Never extends the sample or output lease.
+        public long encoderDelayMs;
         public double leftTps = Double.NaN, rightTps = Double.NaN, intakeAmps = Double.NaN;
         public int leftTicks, rightTicks;
     }

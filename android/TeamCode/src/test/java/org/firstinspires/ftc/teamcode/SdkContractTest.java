@@ -4,14 +4,67 @@ import com.qualcomm.robotcore.eventloop.opmode.*;
 import com.qualcomm.robotcore.hardware.Gamepad;
 import java.lang.reflect.Modifier;
 import org.firstinspires.ftc.teamcode.core.Inputs;
+import org.firstinspires.ftc.teamcode.core.Command;
+import org.firstinspires.ftc.teamcode.config.Profile;
 import org.firstinspires.ftc.teamcode.hardware.Pads;
 import org.firstinspires.ftc.teamcode.opmode.*;
 import org.junit.Test;
 import static org.junit.Assert.*;
 
 public final class SdkContractTest {
+    @Test public void manualRegistrationAndLiveInputs() throws Exception {
+        assertTrue(LinearOpMode.class.isAssignableFrom(PracticeManual.class));
+        assertTrue(Modifier.isPublic(PracticeManual.class.getConstructor().getModifiers()));
+        assertFalse(PracticeManual.class.isAnnotationPresent(Disabled.class));
+        TeleOp registration=PracticeManual.class.getAnnotation(TeleOp.class);
+        assertEquals("Practice",registration.group());
+        assertEquals("Temirobot Manual",registration.name());
+        Gamepad g=new Gamepad();
+        g.setGamepadId(6);
+        Command c=new Command(0);
+        c.manual=Command.Manual.ARM;
+        assertFalse(Pads.permitManual(g,c,.08));
+        g.cross=true;
+        assertTrue(Pads.permitManual(g,c,.08));
+        g.dpad_right=true;
+        assertFalse(Pads.permitManual(g,c,.08));
+        g.dpad_right=false; g.left_trigger=.5f;
+        assertFalse(Pads.permitManual(g,c,.08));
+        g.left_trigger=0;
+        g.cross=false;
+        c.manual=Command.Manual.HOME;
+        assertFalse(Pads.permitManual(g,c,.08));
+        g.dpad_up=true;
+        assertTrue(Pads.permitManual(g,c,.08));
+        g.dpad_up=false;
+        c.manual=Command.Manual.NONE;
+        c.mech.intake=Profile.MANUAL_IN;
+        g.right_bumper=true;
+        assertTrue(Pads.permitManual(g,c,.08));
+        g.left_bumper=true;
+        assertFalse(Pads.permitManual(g,c,.08));
+        g.right_bumper=false;
+        assertFalse(Pads.permitManual(g,c,.08));
+        c.mech.intake=Profile.MANUAL_OUT;
+        assertTrue(Pads.permitManual(g,c,.08));
+        c.mech.intake=0; g.left_bumper=false;
+        c.manual=Command.Manual.SPIN;
+        g.triangle=true;
+        assertTrue(Pads.permitManual(g,c,.08));
+        c.manual=Command.Manual.OPEN;
+        assertFalse(Pads.permitManual(g,c,.08));
+        g.square=true;
+        assertTrue(Pads.permitManual(g,c,.08));
+        g.triangle=false;
+        assertFalse(Pads.permitManual(g,c,.08));
+        g.y=true; g.left_stick_y=-.4f;
+        assertFalse(Pads.permitManual(g,c,.08));
+        g.left_stick_y=0; g.circle=true;
+        assertFalse(Pads.permitManual(g,c,.08));
+    }
     @Test public void annotationsAndConstructors() throws Exception {
-        for (Class<?> mode:new Class<?>[]{Driver.class, MatchAuto.class, Inspect.class, DryRun.class, PortCheck.class}) {
+        for (Class<?> mode:new Class<?>[]{Driver.class, MatchAuto.class, Inspect.class, DryRun.class, PortCheck.class,
+                IntakeCheck.class, FeederCheck.class, ShooterCheck.class, VisionCheck.class, AutoCheck.class}) {
             assertTrue(LinearOpMode.class.isAssignableFrom(mode));
             assertTrue(Modifier.isPublic(mode.getConstructor().getModifiers()));
             assertEquals(mode==PortCheck.class, mode.isAnnotationPresent(Disabled.class));
@@ -45,6 +98,32 @@ public final class SdkContractTest {
         assertFalse(Pads.permitDrive(g));
     }
 
+    @Test public void liveMatchInterlocks() {
+        Gamepad g=new Gamepad();
+        g.setGamepadId(1);
+        Command c=new Command(0);
+        c.mech.intake=.3;
+        g.right_bumper=true;
+        assertFalse(Pads.permitMatch(g,c,.08));
+        g.dpad_right=true;
+        assertTrue(Pads.permitMatch(g,c,.08));
+        g.right_bumper=false;
+        assertFalse(Pads.permitMatch(g,c,.08));
+        c.mech.intake=-.3;
+        g.left_bumper=true;
+        assertTrue(Pads.permitMatch(g,c,.08));
+        g.left_bumper=false;
+        assertFalse(Pads.permitMatch(g,c,.08));
+        c.mech.intake=0;
+        c.mech.leftTps=900; c.mech.rightTps=800;
+        assertFalse(Pads.permitMatch(g,c,.08));
+        g.triangle=true;
+        assertTrue(Pads.permitMatch(g,c,.08));
+        c.mech.intake=.2; c.mech.feeding=true;
+        assertTrue(Pads.permitMatch(g,c,.08));
+        g.circle=true;
+        assertFalse(Pads.permitMatch(g,c,.08));
+    }
     @Test public void liveVetoWhileWritingFeed() {
         Gamepad g=new Gamepad();
         g.setGamepadId(7);

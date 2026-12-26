@@ -19,7 +19,7 @@ WORK=ROOT/".verify"
 JAVA=ROOT/"android/TeamCode/src/main/java/org/firstinspires/ftc/teamcode"
 PY=ROOT/".venv/bin/python"
 JAVAC=["javac","--release","8","-encoding","UTF-8","-Xlint:all,-options,-classfile","-Werror"]
-TESTS=["tests.CoreTest","tests.NamedDriveTest","tests.MatchTest","tests.MechanismsTest","org.firstinspires.ftc.teamcode.vision.VisionTest"]
+TESTS=["tests.CoreTest","tests.NamedDriveTest","tests.ManualTest","tests.MatchTest","tests.MechanismsTest","org.firstinspires.ftc.teamcode.vision.VisionTest"]
 
 
 def run(*args, cwd=ROOT):
@@ -47,6 +47,20 @@ def jvm(out):
     tests.append("tests.VisionFlowTest")
     for name in tests:
         run("java","-ea","-cp",out,name)
+    simulate(out)
+
+
+def simulate(out):
+    if not (out/"tests/IntegratedMatch.class").exists():
+        compile_core(out)
+    trace=out/"integration.csv"
+    run("java","-ea","-cp",out,"tests.IntegratedMatch",trace)
+    view=out/"integration.html"
+    run(sys.executable,"-B","tools/match_view.py",trace,view)
+    trace.replace(WORK/"integration.csv")
+    view.replace(WORK/"integration.html")
+    print("Integrated trace",WORK/"integration.csv")
+    print("Integrated viewer",WORK/"integration.html")
 
 
 def stress(out,options):
@@ -125,10 +139,11 @@ def apk_info():
         if a.testzip() or "AndroidManifest.xml" not in a.namelist():
             raise ValueError("Damaged APK")
         dex=b"".join(a.read(n) for n in a.namelist() if n.endswith(".dex"))
-        for name in ["Driver","MatchAuto","Inspect","DryRun","PortCheck","PracticeDrive"]:
+        for name in ["Driver","MatchAuto","Inspect","DryRun","PortCheck","PracticeDrive","PracticeManual",
+                     "IntakeCheck","FeederCheck","ShooterCheck","VisionCheck","AutoCheck"]:
             if f"Lorg/firstinspires/ftc/teamcode/opmode/{name};".encode() not in dex:
                 raise ValueError("Missing "+name)
-        for name in ["Ltests/Fixture;","Ltests/Rig;","Lorg/firstinspires/myamircode/teamcode/MyAmirAuto;"]:
+        for name in ["Ltests/Fixture;","Ltests/Rig;","Ltests/IntegratedMatch;","Lorg/firstinspires/myamircode/teamcode/MyAmirAuto;"]:
             if name.encode() in dex:
                 raise ValueError("Unexpected "+name)
     import json
@@ -150,7 +165,7 @@ def main():
     stages=["layout","jvm","python","legacy","sdk","vision","stress","replay"]
     android_stages=["projects","tasks","assemble","unit","lint"]
     parser.add_argument("target",nargs="?",default="check",
-        choices=stages+android_stages+["check","all","prepare","android","pack"])
+        choices=stages+android_stages+["check","all","prepare","android","pack","simulate"])
     parser.add_argument("options",nargs="*",help="stress [count [seed [new-trace.csv]]]")
     args=parser.parse_args()
     if args.options and args.target!="stress":
@@ -168,6 +183,7 @@ def main():
         core=dest/"core";core.mkdir()
         adapter=dest/"sdk";adapter.mkdir()
         actions={
+            "simulate":lambda:simulate(core),
             "replay":lambda:replay(core), "prepare":prepare, "layout":menu, "jvm":lambda:jvm(core),
             "sdk":lambda:sdk(adapter), "stress":lambda:stress(core,args.options),
             "python":python_tests, "legacy":legacy, "vision":lambda:vision(dest),
@@ -208,7 +224,7 @@ def main():
                 result=1
             else:
                 for row in body.splitlines():
-                    if row.startswith(("Replay PASS","Soak PASS","Mac worst","CoreTest PASS","NamedDriveTest PASS","MatchTest PASS","OK (",
+                    if row.startswith(("Replay PASS","Soak PASS","Mac worst","CoreTest PASS","NamedDriveTest PASS","ManualTest PASS","MatchTest PASS","OK (","IntegratedMatch PASS","Integrated trace","Integrated viewer",
                             "MechanismsTest PASS","VisionTest PASS","VisionFlowTest PASS","HubContract PASS","Ran ","SOURCE ZIP")):
                         print(" ",row)
     return result

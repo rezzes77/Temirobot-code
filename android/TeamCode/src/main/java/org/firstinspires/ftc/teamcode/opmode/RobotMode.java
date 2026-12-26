@@ -28,23 +28,23 @@ abstract class RobotMode extends LinearOpMode implements Session.Source, OutputG
     private Plan choice=Plan.HOLD;
     private int selection;
     private boolean locked, released;
-    private long lastTelemetry=-1;
+    private long lastTelemetry=-1, hardEnd;
     private int page;
 
     RobotMode(Mode mode) { this.mode=mode; }
     @Override public long nowMs() { return System.nanoTime()/1000000L; }
     private boolean link() { return NetworkConnectionHandler.getInstance().isPeerConnected(); }
     @Override public boolean allowed() {
-        return isStarted() && !isStopRequested() && link()
-            && (mode!=Mode.NAMED || gamepad1.getGamepadId()==control.driverId())
-            && (mode==Mode.AUTO || (gamepad1.getGamepadId()>=0 && !gamepad1.start && !gamepad1.back));
+        return isStarted() && !isStopRequested() && link() && nowMs()<hardEnd-hub.p.stopMarginMs
+            && (mode==Mode.AUTO || (gamepad1.getGamepadId()>=0 && gamepad1.getGamepadId()==control.driverId()
+                && !gamepad1.start && !gamepad1.back && !gamepad1.guide && !gamepad1.ps
+                && !gamepad1.options && !gamepad1.share));
     }
 
     @Override public boolean permits(Command c) {
+        if (mode==Mode.MANUAL) return Pads.permitManual(gamepad1,c,hub.p.deadband);
         if (mode==Mode.NAMED) return c.quiet() || Pads.permitDrive(gamepad1);
-        if (mode!=Mode.TELEOP) return true;
-        if (c.mech.feeding) return Pads.permitFeed(gamepad1,c.manualPose,hub.p.deadband);
-        return c.quiet() || !(gamepad1.b || gamepad1.circle || gamepad1.ps || gamepad1.guide);
+        return mode!=Mode.TELEOP || Pads.permitMatch(gamepad1,c,hub.p.deadband);
     }
     @Override public boolean held(Role role) {
         return role==hub.p.benchRole && gamepad1.right_bumper && gamepad1.right_trigger>=.8
@@ -53,14 +53,23 @@ abstract class RobotMode extends LinearOpMode implements Session.Source, OutputG
     }
     @Override public final void runOpMode() {
         try {
+            // SDK 12 resets getRuntime() at INIT. Anchor before the last confirmed INIT
+            // check so a slow camera/telemetry call overlapping START cannot buy time.
+            long start=nowMs();
             hub=new Hub(hardwareMap,mode);
             telemetry.setMsTransmissionInterval(150);
             openSensors();
-            while (opModeInInit()) { initScreen(); idle(); }
+            for (;;) {
+                long beforeCheck=nowMs();
+                if (!opModeInInit()) break;
+                start=beforeCheck;
+                initScreen();
+                idle();
+            }
             if (isStopRequested() || !isStarted()) return;
-            long start=nowMs();
+            hardEnd=start+Controller.periodMs(mode);
             if (mode==Mode.INSPECT) {
-                while (opModeIsActive()) { initScreen(); idle(); }
+                while (opModeIsActive() && nowMs()<hardEnd) { initScreen(); idle(); }
                 return;
             }
             if (!locked) choice=Plan.HOLD;
@@ -77,6 +86,7 @@ abstract class RobotMode extends LinearOpMode implements Session.Source, OutputG
             }
             while (opModeIsActive()) {
                 long now=nowMs();
+                if (now>=hardEnd) break;
                 if (now==lastTick) { idle(); continue; }
                 lastTick=now;
                 timing.tick(now,hub.p.maxTickMs);
@@ -92,11 +102,13 @@ abstract class RobotMode extends LinearOpMode implements Session.Source, OutputG
                 if (c.halt) {
                     session.close();
                     if (log!=null) log.close();
-                    while (opModeIsActive()) {
+                    while (opModeIsActive() && nowMs()<hardEnd) {
                         if (due(nowMs())) {
                             telemetry.addData("STOP",c.reason);
-                            telemetry.addData("Run",run+" zero errors "+guard.zeroFailures);
-                            telemetry.addData("Confirmed exits",control.lastStatus().released);
+                            telemetry.addData("Run",run+" failed zero writes "+guard.zeroFailures);
+                            if (mode==Mode.MANUAL) telemetry.addLine("Gate position unknown. Check with mentor.");
+                            if ((mode==Mode.AUTO || mode==Mode.TELEOP) && hub.p.mechanisms.exitSensor)
+                                telemetry.addData("Confirmed exits",control.lastStatus().released);
                             if (mode==Mode.AUTO) telemetry.addData("Route",c.state+" / check position");
                             if (mode==Mode.PORT) telemetry.addData("Port",hub.portReading());
                             telemetry.addLine(timing.summary());
@@ -128,7 +140,7 @@ abstract class RobotMode extends LinearOpMode implements Session.Source, OutputG
         lastTelemetry=now; return true;
     }
     private void openSensors() {
-        if (mode==Mode.INSPECT || mode==Mode.PORT || mode==Mode.NAMED) return;
+        if (mode==Mode.INSPECT || mode==Mode.PORT || hub.p.wheelsByName) return;
         hub.initializeImu();
         if (mode!=Mode.AUTO) openCamera();
     }
@@ -166,6 +178,17 @@ abstract class RobotMode extends LinearOpMode implements Session.Source, OutputG
         if (!due(now)) return;
         Profile p=hub.p;
         telemetry.addData("INIT",mode+" "+p.alliance+" "+p.version);
+        if (mode==Mode.MANUAL) {
+            String base=hub.ports.driveBlock();
+            telemetry.addData("Drive 25%",base.isEmpty() ? "BY NAME" : base);
+            telemetry.addData("Intake",hub.ports.intake() ? "intake" : hub.ports.intakeReason());
+            telemetry.addData("Shot",hub.ports.feed() ? "shooterLeft / shooterRight / servo" : hub.ports.feedReason());
+            telemetry.addLine("START > release all > A arms drive and intake");
+            if (hub.ports.feed()) telemetry.addLine("Mentor only: release all > UP closes gate");
+            telemetry.addLine("Confirm clear area. First test WITHOUT ball.");
+            telemetry.update();
+            return;
+        }
         if (mode==Mode.NAMED) {
             String block=hub.ports.driveBlock();
             telemetry.addData("Wheels only",block.isEmpty() ? "4 FOUND BY NAME" : block);
@@ -218,6 +241,26 @@ abstract class RobotMode extends LinearOpMode implements Session.Source, OutputG
     }
     private static String speed(double d) { return Double.isFinite(d) ? Long.toString(Math.round(d)) : "?"; }
     private void show(long now,Inputs in, Command c) {
+        telemetry.addData("Time left / cutoff (s)","%.1f / %.1f",
+                Math.max(0,hardEnd-now)*.001,Math.max(0,hardEnd-hub.p.stopMarginMs-now)*.001);
+        if (mode==Mode.MANUAL) {
+            telemetry.addData("Manual",c.halt ? "STOP "+c.reason : c.reason);
+            telemetry.addLine("A arm / B cancel | left stick | RB in / LB out");
+            if (hub.ports.feed() && !c.halt) {
+                if (!control.manualGateEnabled()) telemetry.addLine("Shot LOCKED. Mentor only: release all > UP closes gate.");
+                else {
+                    telemetry.addLine("Hold Y. Check one ball, aim and speed. RPM unknown.");
+                    telemetry.addLine("X once after mentor OK. Release Y to reset.");
+                }
+            }
+            telemetry.addData("Cmd L/R | in","%+.2f %+.2f | %+.2f",c.wheels[0],c.wheels[1],c.mech.intake);
+            telemetry.addData("Rollers | gate cmd","%+.2f %+.2f | %s",c.demand(Role.LEFT),c.demand(Role.RIGHT),
+                    c.mech.gate==null ? "--" : c.mech.gate.toString());
+            telemetry.addData("Intake / shot","%s / %s",hub.ports.intake() ? "OK" : hub.ports.intakeReason(),
+                    hub.ports.feed() ? c.manual.toString() : hub.ports.feedReason());
+            telemetry.update();
+            return;
+        }
         if (mode==Mode.NAMED) {
             telemetry.addData("Drive 25%",c.halt?"STOP "+c.reason:c.reason);
             telemetry.addLine("GP1: center stick, hold RB/R1, then move");
@@ -229,6 +272,13 @@ abstract class RobotMode extends LinearOpMode implements Session.Source, OutputG
         Mechanisms.Output m=control.lastStatus();
         String age=in.vision.timeMs>0 ? (now-in.vision.timeMs)+"ms" : "--";
         telemetry.addData(mode+" "+hub.p.alliance,c.state+" "+(c.halt?"STOP ":"")+c.reason);
+        if (mode!=Mode.DRY) {
+            telemetry.addData("FL FR BL BR cmd","%+.2f %+.2f %+.2f %+.2f",c.wheels[0],c.wheels[1],c.wheels[2],c.wheels[3]);
+            telemetry.addData("Intake / gate cmd","%+.2f / %s",c.mech.intake,
+                    c.mech.gate==null ? "--" : c.mech.gate.toString());
+            telemetry.addData("Target L/R tps","%.0f / %.0f",c.mech.leftTps,c.mech.rightTps);
+            telemetry.addData("Vision", (camera==null ? cameraInfo : camera.state())+" CELL "+in.vision.cellId+" track "+in.vision.trackId);
+        }
         telemetry.addData("POLLEN",m.low+".."+m.high+" "+m.source+" / out "+m.released);
         telemetry.addData("L/R tps",speed(in.sensors.leftTps)+(m.leftOk?"+":"-")+" / "+speed(in.sensors.rightTps)
                 +(m.rightOk?"+":"-")+" "+(c.halt?"STOP":m.ready?"READY":m.state)+" | "+in.vision.status+" "+age);

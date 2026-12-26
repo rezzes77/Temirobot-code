@@ -21,6 +21,8 @@ import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
+import org.firstinspires.ftc.robotcore.external.navigation.CurrentUnit;
 import org.firstinspires.ftc.teamcode.config.Ports;
 import org.firstinspires.ftc.teamcode.config.Profile;
 import org.firstinspires.ftc.teamcode.config.Profile.Role;
@@ -64,6 +66,7 @@ public final class HubContract {
         final int port;
         final List<String> writes = new ArrayList<>();
         double command, position = .4;
+        boolean manualRoller;
         Runnable onVelocity;
 
         Wire(Role role, Object controller, String address, int port) {
@@ -86,7 +89,7 @@ public final class HubContract {
                 case "setZeroPowerBehavior":
                     break;
                 case "setPower":
-                    check(!role.roller() || (double) args[0] == 0, "open-loop roller");
+                    check(!role.roller() || manualRoller || (double) args[0] == 0, "open-loop roller");
                     command = (double) args[0];
                     break;
                 case "setVelocity":
@@ -114,14 +117,18 @@ public final class HubContract {
         final DcMotorController drive = proxy(DcMotorController.class, UNUSED);
         final DcMotorController mechanisms = proxy(DcMotorController.class, UNUSED);
         final ServoController servoBus = proxy(ServoController.class, UNUSED);
+        final boolean manual;
         boolean online = true, deadman = true;
         long now;
         int voltageReads;
 
-        Bench() {
+        Bench() { this(false); }
+
+        Bench(boolean manual) {
             super(null, null);
+            this.manual = manual;
             motor(Role.FL, "frontLeft", drive, 0);
-            motor(Role.FR, "frontRight", drive, 1);
+            motor(Role.FR, manual ? "AmirRight" : "frontRight", drive, 1);
             motor(Role.BL, "backLeft", drive, 2);
             motor(Role.BR, "backRight", drive, 3);
             motor(Role.INTAKE, "intake", mechanisms, 0);
@@ -139,8 +146,9 @@ public final class HubContract {
 
         void motor(Role role, String name, DcMotorController bus, int number) {
             Wire w = new Wire(role, bus, (bus == drive ? "SIM_A_" : "SIM_B_") + number, number);
+            w.manualRoller = manual && role.roller();
             wires.put(role, w);
-            devices.put(name, proxy(DcMotorEx.class, w));
+            devices.put(name, manual ? proxy(DcMotor.class, w) : proxy(DcMotorEx.class, w));
         }
 
         void battery(String name, double voltage) {
@@ -184,7 +192,7 @@ public final class HubContract {
     private static void passive() {
         for (Mode mode : Mode.values()) {
             Bench b = new Bench();
-            Hub hub = mode == Mode.NAMED ? Hub.unverified(b, mode) : instance(b, mode);
+            Hub hub = mode == Mode.NAMED || mode == Mode.MANUAL ? Hub.unverified(b, mode) : instance(b, mode);
             hub.initializeImu();
             for (Role role : Role.values()) hub.describe(role);
             check(hub.ports.conflict.isEmpty() && !hub.ports.ok(Role.FL), "unconfirmed " + mode);
@@ -228,6 +236,47 @@ public final class HubContract {
         groups++;
     }
 
+    /** Raw observations must work before confirmation without enabling match devices. */
+    private static void diagnostics() {
+        Bench b = new Bench();
+        Wire intake = b.wire(Role.INTAKE);
+        b.devices.put("intake", proxy(DcMotorEx.class, (device, method, args) -> {
+            if (method.getName().equals("getVelocity")) return -42.5;
+            if (method.getName().equals("getCurrent")) {
+                check(args[0] == CurrentUnit.AMPS, "wrong inspection current unit");
+                return 1.25;
+            }
+            return intake.invoke(device, method, args);
+        }));
+        b.devices.put("shooterLeft", proxy(DcMotor.class, b.wire(Role.LEFT)));
+        b.devices.put("shooterRight", proxy(DcMotorEx.class, (device, method, args) -> {
+            if (method.getName().equals("getVelocity")) return Double.NaN;
+            if (method.getName().equals("getCurrent")) throw new UnsupportedOperationException();
+            return b.wire(Role.RIGHT).invoke(device, method, args);
+        }));
+        WebcamName webcam = proxy(WebcamName.class, (device, method, args) -> {
+            if (method.getName().equals("getConnectionInfo")) return "SIM_CAMERA";
+            throw new AssertionError("Unexpected camera access " + method);
+        });
+        b.devices.put("Webcam 1", webcam);
+        Hub h = Hub.unverified(b, Mode.INSPECT);
+        String reading = h.inspectionReading(Role.INTAKE);
+        check(reading.contains("intake UNVERIFIED") && reading.contains("ticks=104")
+                && reading.contains("tps=-42.50 A=1.25"), "raw intake " + reading);
+        check(h.inspectionReading(Role.LEFT).contains("ticks=105 tps=n/a A=n/a"), "plain motor");
+        check(h.inspectionReading(Role.RIGHT).contains("ticks=106 tps=n/a A=n/a"), "invalid motor data");
+        check(h.inspectionReading(Role.GATE).contains("last cmd=0.40"), "servo command label");
+        check(h.inspectionReading(Role.ENTRY).contains("MISSING ENTRY"), "missing sensor");
+        check(h.inspectionCamera() == webcam && h.webcam() == null, "inspection leaked into match profile");
+        Hub live = Hub.unverified(b, Mode.TELEOP);
+        check(live.inspectionCamera() == null && live.inspectionReading(Role.INTAKE).equals("INSPECT_ONLY"),
+                "inspection available to driver");
+        b.devices.put("AmirRight", b.devices.get("frontLeft"));
+        check(Hub.unverified(b, Mode.INSPECT).inspectionCamera() == null, "camera on ambiguous mapping");
+        check(b.writes() == 0, "inspection changed an output");
+        groups++;
+    }
+
     private static void discovery() {
         Bench b = new Bench();
         Hub h = instance(b, Mode.INSPECT);
@@ -253,42 +302,42 @@ public final class HubContract {
         return r == Role.FL || r == Role.BR || r == Role.RIGHT;
     }
 
-    private static void namedBlocked(Bench b, String why) {
-        Hub h = new Hub(b, Mode.NAMED);
-        Controller control = new Controller(Mode.NAMED, h.ports, Profile.Plan.HOLD, 0);
+    private static void mappingBlocked(Bench b, Mode mode, String why) {
+        Hub h = new Hub(b, mode);
+        Controller control = new Controller(mode, h.ports, Profile.Plan.HOLD, 0);
         check(control.blocked().contains(why), "expected " + why + ", got " + control.blocked());
         OutputGuard guard = new OutputGuard(h.ports, h, b, !control.blocked().isEmpty(), null, control.driveOnly());
         Inputs in = new Inputs();
         in.link = true;
         Pads.read(pad(), in.driver);
         Command c = control.step(0, in);
-        check(c.halt && c.quiet(), "named mapping fault did not halt " + why);
+        check(c.halt && c.quiet(), mode + " mapping fault did not halt " + why);
         guard.apply(c);
         guard.stop("END");
-        check(b.writes() == 0, "named mapping fault wrote to SDK " + why);
+        check(b.writes() == 0, mode + " mapping fault wrote to SDK " + why);
     }
 
     private static void namedDiscovery() {
         for (String missing : new String[]{"frontLeft", "frontRight", "backLeft", "backRight"}) {
             Bench b = new Bench();
             b.devices.remove(missing);
-            namedBlocked(b, "MISSING");
+            mappingBlocked(b, Mode.NAMED, "MISSING");
         }
         Bench b = new Bench();
         b.devices.put("frontRight", b.devices.get("frontLeft"));
-        namedBlocked(b, "DUP");
+        mappingBlocked(b, Mode.NAMED, "DUP");
         b = new Bench();
         Wire shared = new Wire(Role.BL, b.drive, "different description", 0);
         b.wires.put(Role.BL, shared);
         b.devices.put("backLeft", proxy(DcMotor.class, shared));
-        namedBlocked(b, "DUP");
+        mappingBlocked(b, Mode.NAMED, "DUP");
         b = new Bench();
         b.devices.put("intake", proxy(DcMotor.class, b.wire(Role.FL)));
-        namedBlocked(b, "DUP");
+        mappingBlocked(b, Mode.NAMED, "DUP");
         b = new Bench();
         Wire other = new Wire(Role.FR, b.mechanisms, "other", 5);
         b.devices.put("AmirRight", proxy(DcMotor.class, other));
-        namedBlocked(b, "ALIAS");
+        mappingBlocked(b, Mode.NAMED, "ALIAS");
         check(other.writes.isEmpty(), "ambiguous FR received a write");
         b.devices.put("AmirRight", b.devices.get("frontRight"));
         check(new Hub(b, Mode.NAMED).ports.driveBlock().isEmpty(), "two names for one FR");
@@ -350,6 +399,147 @@ public final class HubContract {
                 }
             }
         }
+        groups++;
+    }
+
+    /** Run the manual profile through the public Hub, with plain DcMotor devices only. */
+    private static final class ManualTrial {
+        final Bench b;
+        final Hub hub;
+        final Controller control;
+        final OutputGuard guard;
+        final Gamepad g = pad();
+
+        ManualTrial(Bench b) {
+            this.b = b;
+            hub = new Hub(b, Mode.MANUAL);
+            control = new Controller(Mode.MANUAL, hub.ports, Profile.Plan.HOLD, 0);
+            check(!control.driveOnly() && control.blocked().isEmpty(), "manual blocked " + control.blocked());
+            guard = new OutputGuard(hub.ports, hub, b, !control.blocked().isEmpty(), null, control.driveOnly());
+            check(b.writes() == 0, "manual INIT writes");
+        }
+
+        void tick() { tick(false); }
+
+        void tick(boolean stop) {
+            Inputs in = new Inputs();
+            in.link = true;
+            in.stop = stop;
+            Pads.read(g, in.driver);
+            hub.read(b.now, in, control.driveOnly());
+            guard.apply(control.step(b.now, in));
+            check(guard.latched() == stop, "manual guard at " + b.now + " ms: " + guard.reason);
+            b.now += 20;
+        }
+
+        void arm() {
+            g.a = true;
+            tick();
+            tick();
+            check(b.writes() == 0, "manual A held through START");
+            g.a = false;
+            tick();
+            b.stopped();
+            tick();
+            b.stopped();
+            check(b.wire(Role.GATE).writes.isEmpty(), "manual gate moved before fresh A");
+            g.a = true;
+            tick();
+            b.stopped();
+            check(b.wire(Role.GATE).writes.isEmpty(), "drive arm touched gate");
+            g.a = false;
+            tick();
+            g.dpad_up = true;
+            tick();
+            if (hub.ports.feed()) check(b.wire(Role.GATE).position == .85, "fresh UP did not close gate");
+            g.dpad_up = false;
+            tick();
+            b.stopped();
+        }
+    }
+
+    private static void manualDiscovery() {
+        Bench duplicate = new Bench(true);
+        duplicate.devices.put("shooterRight", duplicate.devices.get("intake"));
+        mappingBlocked(duplicate, Mode.MANUAL, "DUP");
+        Bench b = new Bench(true);
+        b.devices.put("frontRight", b.devices.remove("AmirRight"));
+        b.devices.remove("shooterRight");
+        ManualTrial trial = new ManualTrial(b);
+        trial.arm();
+        trial.g.right_bumper = true;
+        trial.tick();
+        check(b.wire(Role.INTAKE).command == -1, "missing shooter disabled intake");
+        trial.g.right_bumper = false;
+        trial.tick();
+        trial.g.y = true;
+        trial.tick();
+        b.stopped();
+        check(b.wire(Role.LEFT).writes.isEmpty() && b.wire(Role.GATE).writes.isEmpty(),
+                "partial shooter received writes");
+        trial.guard.stop("END");
+        groups++;
+    }
+
+    private static void manualControls() {
+        Bench b = new Bench(true);
+        b.devices.remove("spinner");
+        ManualTrial trial = new ManualTrial(b);
+        Gamepad g = trial.g;
+        Wire gate = b.wire(Role.GATE);
+        trial.arm();
+        check(gate.position == .85, "manual UP did not close gate");
+        for (Wire w : b.wires.values()) if (w.role.motor() && w.role != Role.SPINNER) {
+            Direction direction = reversed(w.role) ? Direction.REVERSE : Direction.FORWARD;
+            String zero = w.role.roller() ? "FLOAT" : "BRAKE";
+            check(w.writes.size() >= 4 && w.writes.subList(0, 4).equals(Arrays.asList("setPower 0.0",
+                    "setDirection " + direction, "setMode RUN_WITHOUT_ENCODER", "setZeroPowerBehavior " + zero)),
+                    "manual setup " + w.role + " " + w.writes);
+        }
+        g.left_stick_y = -1;
+        trial.tick();
+        check(b.wire(Role.FL).command > 0 && b.wire(Role.BL).command > 0
+                && b.wire(Role.FR).command < 0 && b.wire(Role.BR).command < 0, "manual stick mix");
+        g.left_stick_y = 0;
+        trial.tick();
+        b.stopped();
+        for (boolean collect : new boolean[]{true, false}) {
+            g.right_bumper = collect;
+            g.left_bumper = !collect;
+            trial.tick();
+            check(b.wire(Role.INTAKE).command == (collect ? -1 : 1), "manual intake " + collect);
+            check(b.wire(Role.LEFT).command == 0 && b.wire(Role.RIGHT).command == 0, "intake spun shooter");
+            g.left_bumper = g.right_bumper = false;
+            trial.tick();
+            b.stopped();
+        }
+        g.y = true;
+        for (int i = 0; i < 40; i++) {
+            trial.tick();
+            check(b.wire(Role.LEFT).command == -.85 && Math.abs(b.wire(Role.RIGHT).command + .85 * .85) < 1e-9,
+                    "manual shooter power at " + b.now);
+            check(gate.position == .85 && b.wire(Role.INTAKE).command == 0, "Y fed without X");
+        }
+        g.x = true;
+        trial.tick();
+        check(gate.position == .30, "fresh X did not open gate");
+        g.x = false;
+        trial.tick();
+        check(gate.position == .85, "X release did not close gate");
+        g.x = true;
+        trial.tick();
+        check(gate.position == .85, "second X reopened gate during same Y");
+        g.x = g.y = false;
+        trial.tick();
+        b.stopped();
+        g.right_bumper = true;
+        trial.tick();
+        check(b.wire(Role.INTAKE).command == -1, "manual STOP fixture was idle");
+        int beforeStop = gate.writes.size();
+        trial.tick(true);
+        b.stopped();
+        trial.guard.stop("FINALLY");
+        check(gate.writes.size() == beforeStop, "manual STOP wrote to gate");
         groups++;
     }
 
@@ -597,9 +787,12 @@ public final class HubContract {
 
     public static void main(String[] args) {
         passive();
+        diagnostics();
         discovery();
         namedDiscovery();
         namedDrive();
+        manualDiscovery();
+        manualControls();
         driver();
         sameDrive();
         interruptedWrite();

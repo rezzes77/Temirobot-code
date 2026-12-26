@@ -22,7 +22,7 @@ public final class MatchTest {
         double x;
         boolean available=true;
         int droppedAt=-1, firstNear=-1, gateAt=-1, stopTime=-1, delivered, entryAt=-1;
-        int staleObserved, trackTicks;
+        int staleObserved, trackTicks, switchDelayMs;
         String firstHalt="";
         Command prev;
         final Set<String> seen=new TreeSet<>();
@@ -59,7 +59,7 @@ public final class MatchTest {
             boolean frozen=false;
             if(r.control.pollenMode()) {
                 if(droppedAt<0)droppedAt=t;
-                boolean near=t-droppedAt>=180;
+                boolean near=t-droppedAt>=switchDelayMs+180;
                 if (near && firstNear<0)firstNear=t;
                 long capture=t;
                 if(fault==Fault.FROZEN || fault==Fault.FROZEN_NEAR) {
@@ -68,7 +68,7 @@ public final class MatchTest {
                 }
                 frozen=t-capture>=p.camera.maxAgeMs;
                 if(frozen) staleObserved++;
-                i.vision=pollen(capture,near);
+                i.vision=t-droppedAt<switchDelayMs ? VisionSample.blocked("WAIT_FRAME") : pollen(capture,near);
                 if(fault==Fault.MULTIPLE && t-droppedAt>=80) i.vision=VisionSample.blocked("MULTIPLE_AT_ENTRY");
                 if(fault==Fault.COLOR)i.vision=VisionSample.blocked("COLOR_CONFLICT");
                 if(fault==Fault.ENTRY_NOW && t-droppedAt>=40)m.entry=true;
@@ -161,6 +161,65 @@ public final class MatchTest {
         ok(run.r.opens==1 && run.firstHalt.startsWith("ROUTE_COMPLETE"),"skip marginal cycle");
         ok(!Route.budget(6000,3000,2500,500) && Route.budget(6001,3000,2500,500),"strict p95");
         ok(!Route.budget(30000,Integer.MAX_VALUE,6000,500),"overflow");
+    }
+    static void pickupProgress() {
+        Profile p=robot();
+        Run waiting=new Run(p,Plan.CYCLE_PARK,Fault.NONE);
+        waiting.switchDelayMs=p.lane().stallMs+100;
+        waiting.full();
+        ok(waiting.r.opens==2 && waiting.firstHalt.startsWith("ROUTE_COMPLETE"),
+                "waiting for camera counted as stalled drive");
+        p=robot(); p.lane().stallMs=100;
+        Run stalled=new Run(p,Plan.CYCLE_PARK,Fault.STALLED);
+        stalled.switchDelayMs=200;
+        stalled.full();
+        ok(stalled.firstHalt.equals("NO_PROGRESS") && stalled.trackTicks>=5 && stalled.r.opens==1,
+                "stalled pickup must stop after the first forward commands");
+    }
+    static void routeBudget() {
+        Run baseline=new Run(robot(),Plan.CYCLE_PARK,Fault.NONE);
+        int pickupStart=-1, fireAt=-1, collectAt=-1;
+        for (int t=0;t<5000;t+=20) {
+            Command c=baseline.tick(t,20);
+            if (c.mech.feeding && fireAt<0) fireAt=t;
+            if (baseline.r.control.pollenMode() && pickupStart<0) pickupStart=t;
+            if (c.mech.intake>0) { collectAt=t; break; }
+        }
+        ok(fireAt>0 && pickupStart>fireAt && collectAt>pickupStart,"missing nominal action");
+        for (boolean shot:new boolean[]{true,false}) for (boolean park:new boolean[]{true,false})
+                for (int slack:new int[]{0,25}) {
+            Profile p=robot();
+            Lane l=p.lane();
+            int first=shot?fireAt:collectAt;
+            int latest=first+slack;
+            if (park) {
+                int duration=shot?p.mechanisms.exitTimeoutMs:p.mechanisms.maxCollectMs;
+                l.parkP95=l.travelMs=30000-p.stopMarginMs-duration-latest;
+                l.cycleP95=1000;
+            } else if (shot) l.alignMs=latest-20; // CHECK enters PRELOAD on tick two
+            else l.pickupMs=latest-pickupStart+p.mechanisms.maxCollectMs;
+            Plan plan=shot?Plan.PRELOAD_PARK:Plan.CYCLE_PARK;
+            Run run=new Run(p,plan,Fault.NONE);
+            if (slack==0) {
+                run.full();
+                ok(run.r.opens==(shot?0:1) && run.r.control.lastStatus().collected==0
+                        && run.firstHalt.startsWith("ROUTE_COMPLETE"),"late start consumed parking or phase time");
+            } else {
+                Command c=null;
+                for (int t=0;t<=first;t+=20) c=run.tick(t,20);
+                ok((shot?c.mech.feeding:c.mech.intake>0) && c.expiresMs==latest,
+                        "first action missing lease "+shot+" "+park+" "+c.expiresMs+" expected "+latest);
+                Rig delayed=new Rig(p,Mode.AUTO,plan);
+                delayed.step(0,input(0));
+                delayed.clock=latest;
+                delayed.guard.apply(c);
+                ok(delayed.guard.latched() && delayed.positions==0 && delayed.off(),"late physical write");
+                // Once accepted on time, the stroke or entry may continue beyond the start cutoff.
+                for (int t=first+20;t<=5000;t+=20) run.tick(t,20);
+                ok(run.r.control.lastStatus().released>=1 && (shot || run.r.control.lastStatus().collected==1),
+                        "start cutoff interrupted an accepted action");
+            }
+        }
     }
     static void time() {
         for(int t:new int[]{0,20,60,200,400,500,600,700,800,1000,1200,1500,1800,2300,29900,30000,30100}) {
@@ -310,7 +369,7 @@ public final class MatchTest {
         }
     }
     public static void main(String[] args) {
-        nominal();autoFaults();time();tele();late();pickup();operator();
-        System.out.println("MatchTest PASS groups=7 checks="+checks);
+        nominal();autoFaults();pickupProgress();routeBudget();time();tele();late();pickup();operator();
+        System.out.println("MatchTest PASS groups=9 checks="+checks);
     }
 }

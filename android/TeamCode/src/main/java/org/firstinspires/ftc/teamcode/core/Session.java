@@ -18,9 +18,13 @@ public final class Session implements AutoCloseable {
         if (closed) return new Command(now).stop("CLOSED");
         latest=null;
         try {
-            latest=source.read(now);
-            Command c=controller.step(now,latest);
+            Command c=controller.beforeRead(now);
+            if (c==null) {
+                latest=source.read(now);
+                c=controller.step(now,latest);
+            }
             guard.apply(c);
+            if (c.manualVeto) controller.manualVeto();
             if (guard.latched() && !c.halt) c.stop(guard.reason);
             return c;
         } catch (RuntimeException e) {

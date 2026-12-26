@@ -47,7 +47,7 @@ public final class Route {
             && l.toleranceCm>0 && l.toleranceCm<l.parkCm/4 && l.power>0
             && l.power<=Math.min(.45,p.driveLimit) && l.maxYawDeg>0 && l.maxYawDeg<=15
             && l.maxSlipCm>0 && l.maxSlipCm<=20 && l.obstacleCm>0 && l.obstacleCm<200
-            && l.stallMs>=100 && l.stallMs<l.travelMs && l.travelMs<=30000-p.stopMarginMs)) return "LANE";
+            && l.stallMs>=100 && l.stallMs<l.travelMs && l.travelMs<=Controller.AUTO_MS-p.stopMarginMs)) return "LANE";
         if (plan == Plan.LEAVE_PARK) return "";
         if (!l.preloadPose || !ports.feed() || !p.mechanisms.ballSensor || !p.cameraEnabled
             || !ports.ok(Profile.Role.CAMERA) || !p.camera.hiveOk() || !(l.alignMs>0 && l.alignMs<=10000)
@@ -61,13 +61,13 @@ public final class Route {
     }
 
     private void enter(Stage next, long now, double x) {
-        stage=next; since=lastProgress=now; highWater=x; requested=false; target=-1;
+        stage=next; since=now; lastProgress=-1; highWater=x; requested=false; target=-1;
     }
     private void end(Command out, String why) {
         reason=why; stage=Stage.STOP; out.state=stage(); out.stop(why);
     }
     private boolean progress(long now, double x) {
-        if (x > highWater + .4) { highWater=x; lastProgress=now; }
+        if (lastProgress<0 || x > highWater + .4) { highWater=x; lastProgress=now; }
         return now-lastProgress < lane.stallMs;
     }
     private void park(long now, Inputs in, String why) {
@@ -104,7 +104,8 @@ public final class Route {
                 || "MULTIPLE_AT_ENTRY".equals(in.vision.status) || "BAD_VIEW".equals(in.vision.status))) {
             end(out,"PICKUP_CONFLICT"); return;
         }
-        if (remaining<=lane.parkP95+p.stopMarginMs) {
+        long parkAt=now+remaining-lane.parkP95-p.stopMarginMs;
+        if (now>=parkAt) {
             if (prev.busy || prev.reserved) { end(out,"NO_SAFE_RESERVE"); return; }
             park(now,in,"PARK_RESERVE"); return;
         }
@@ -117,16 +118,27 @@ public final class Route {
                 else park(now,in,"PICKUP_LIMIT");
                 return;
             }
+            // The full entry pulse must fit both the pickup window and the parking budget.
+            long startBefore=Math.min(since+lane.pickupMs,parkAt)-p.mechanisms.maxCollectMs;
+            if (!prev.reserved && now>=startBefore) {
+                park(now,in,"PICKUP_BUDGET"); return;
+            }
             if (!pollen || (target>=0 && target!=v.trackId) || (!prev.canCollect && !prev.reserved)) {
+                lastProgress=-1;
                 if (target>=0 && !prev.reserved) park(now,in,"TRACK_LOST");
                 return;
             }
             if (target>=0 && prev.reserved && prev.intake==0) return; // wait for beam, never re-drive
             target=v.trackId;
             out.tracking=true;
-            if (v.intakeRange) { m.safePickup=true; m.collect=true; }
+            if (v.intakeRange) {
+                if (!prev.reserved) out.expiresMs=Math.min(out.expiresMs,startBefore);
+                m.safePickup=true; m.collect=true;
+            }
             else if (!prev.reserved) {
-                if (!progress(now,in.xCm)) { end(out,"NO_PROGRESS"); return; }
+                // Switching processors and turning in place consume pickupMs, but require no forward progress.
+                if (v.chaseForward==0) lastProgress=-1;
+                else if (!progress(now,in.xCm)) { end(out,"NO_PROGRESS"); return; }
                 move(out,Math.min(lane.power,v.chaseForward),v.chaseTurn);
             }
             return;
@@ -140,8 +152,8 @@ public final class Route {
             else park(now,in,"SHOT_COMPLETE");
             return;
         }
-        if (!prev.busy && (age>=lane.alignMs ||
-                remaining<=lane.parkP95+p.stopMarginMs+p.mechanisms.exitTimeoutMs)) {
+        long fireBefore=Math.min(since+lane.alignMs,parkAt-p.mechanisms.exitTimeoutMs);
+        if (!prev.busy && now>=fireBefore) {
             park(now,in,"ALIGN_LIMIT"); return;
         }
         m.poseOk=aligned && m.stationary;
@@ -152,7 +164,10 @@ public final class Route {
             move(out,0, v.bearingDeg*.012);
         } else if (m.poseOk) {
             m.spin=true;
-            if (prev.ready && !requested) { m.fire=true; requested=true; }
+            if (prev.ready && !requested) {
+                out.expiresMs=Math.min(out.expiresMs,fireBefore);
+                m.fire=true; requested=true;
+            }
         }
     }
 

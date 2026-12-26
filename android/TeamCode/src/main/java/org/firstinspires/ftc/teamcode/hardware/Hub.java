@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.hardware;
 
+import java.util.Locale;
+import java.util.function.DoubleSupplier;
 import com.qualcomm.hardware.rev.RevHubOrientationOnRobot;
 import com.qualcomm.robotcore.hardware.*;
 import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
@@ -28,7 +30,8 @@ public final class Hub implements OutputGuard.Sink {
     private long voltageAt=-1;
 
     public Hub(HardwareMap map, Mode mode) {
-        this(map,mode,mode==Mode.NAMED ? Profile.namedDrive() : Profile.robot());
+        this(map,mode,mode==Mode.MANUAL ? Profile.namedManual()
+                : mode==Mode.NAMED ? Profile.namedDrive() : Profile.robot());
     }
     /** The only alternate factory always starts with every channel unverified. */
     public static Hub unverified(HardwareMap map, Mode mode) {
@@ -70,6 +73,46 @@ public final class Hub implements OutputGuard.Sink {
     }
     private Object device(Role r) { return ports.found.get(r).handle; }
     public WebcamName webcam() { return ports.ok(Role.CAMERA) ? (WebcamName)device(Role.CAMERA) : null; }
+    /** Only the raw tag diagnostic may look at an unconfirmed camera by name. */
+    public WebcamName inspectionCamera() {
+        if (mode!=Mode.INSPECT || !ports.conflict.isEmpty() || !ports.found.containsKey(Role.CAMERA)) return null;
+        return (WebcamName)device(Role.CAMERA);
+    }
+    private static String metric(DoubleSupplier read) {
+        try {
+            double value=read.getAsDouble();
+            return Double.isFinite(value) ? String.format(Locale.US,"%.2f",value) : "n/a";
+        } catch (RuntimeException e) { return "n/a ("+e.getClass().getSimpleName()+")"; }
+    }
+    /** Raw SDK observations only. No direction, encoder reset, digital mode or IMU setup. */
+    public String inspectionReading(Role r) {
+        if (mode!=Mode.INSPECT) return "INSPECT_ONLY";
+        Profile.Pin pin=p.pins.get(r);
+        String name=pin.name.isEmpty() ? "(name unset)" : pin.name;
+        if (!pin.alias.isEmpty()) name+=" / "+pin.alias;
+        if (!ports.found.containsKey(r)) return name+" MISSING "+r;
+        String label=name+" "+(ports.ok(r) ? "mapped" : ports.block(r));
+        Object sensor=device(r);
+        try {
+            if (r.motor()) {
+                String ticks=" ticks="+((DcMotor)sensor).getCurrentPosition();
+                if (r.wheel()) return label+ticks;
+                if (!(sensor instanceof DcMotorEx)) return label+ticks+" tps=n/a A=n/a";
+                DcMotorEx motor=(DcMotorEx)sensor;
+                return label+ticks+" tps="+metric(motor::getVelocity)
+                        +" A="+metric(() -> motor.getCurrent(CurrentUnit.AMPS));
+            }
+            if (r==Role.GATE) return label+" last cmd="+metric(((Servo)sensor)::getPosition);
+            if (r==Role.CLEAR) return label+" cm="+metric(() -> ((DistanceSensor)sensor).getDistance(DistanceUnit.CM));
+            if (r.type().equals("DIGITAL")) {
+                DigitalChannel channel=(DigitalChannel)sensor;
+                if (channel.getMode()!=DigitalChannel.Mode.INPUT) return label+" NOT INPUT";
+                return label+" raw="+channel.getState();
+            }
+            if (r==Role.IMU) return label+" orientation verified="+p.imuVerified+" (no init)";
+            return label;
+        } catch (RuntimeException e) { return label+" READ ERROR "+e.getClass().getSimpleName(); }
+    }
     public String describe(Role r) {
         Ports.Device d=ports.found.get(r);
         Profile.Pin pin=p.pins.get(r);
@@ -113,7 +156,7 @@ public final class Hub implements OutputGuard.Sink {
     }
     public void read(long now, Inputs in) { read(now,in,false); }
     public void read(long now, Inputs in, boolean driveOnly) {
-        if (mode==Mode.INSPECT || mode==Mode.PORT || mode==Mode.NAMED) return;
+        if (mode==Mode.INSPECT || mode==Mode.PORT || mode==Mode.NAMED || mode==Mode.MANUAL) return;
         Mechanisms.Input m=in.sensors;
         m.sampleMs=now;
         double heading=Double.NaN;
@@ -146,6 +189,7 @@ public final class Hub implements OutputGuard.Sink {
             DcMotorEx l=(DcMotorEx)device(Role.LEFT), r=(DcMotorEx)device(Role.RIGHT);
             m.leftTps=l.getVelocity(); m.rightTps=r.getVelocity();
             m.leftTicks=l.getCurrentPosition(); m.rightTicks=r.getCurrentPosition();
+            m.encoderDelayMs=System.nanoTime()/1000000L-now;
         }
         if (voltageAt<0 || now-voltageAt>=500) {
             voltageAt=now;
@@ -163,7 +207,8 @@ public final class Hub implements OutputGuard.Sink {
         motor.setPower(0);
         motor.setDirection(p.pins.get(r).sign==1 ? DcMotorSimple.Direction.FORWARD : DcMotorSimple.Direction.REVERSE);
         motor.setMode(velocity ? DcMotor.RunMode.RUN_USING_ENCODER : DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-        motor.setZeroPowerBehavior(r.wheel() ? DcMotor.ZeroPowerBehavior.BRAKE : DcMotor.ZeroPowerBehavior.FLOAT);
+        boolean brake=r.wheel() || (p.manualByName && r==Role.INTAKE);
+        motor.setZeroPowerBehavior(brake ? DcMotor.ZeroPowerBehavior.BRAKE : DcMotor.ZeroPowerBehavior.FLOAT);
     }
     @Override public void motor(Role r,double request,boolean velocity) {
         DcMotor m=(DcMotor)device(r);

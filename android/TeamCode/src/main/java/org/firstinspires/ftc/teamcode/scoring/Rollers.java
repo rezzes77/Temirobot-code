@@ -26,7 +26,9 @@ final class Rollers {
         double left = c.leftTarget(), right = c.rightTarget();
         if (!(i.leftTps >= 0 && i.leftTps <= c.left.maxTps
                 && i.rightTps >= 0 && i.rightTps <= c.right.maxTps)) return "ENCODER_RANGE";
-        if (sample >= 0 && (i.sampleMs < sample || i.sampleMs - sample > c.maxSampleMs)) {
+        if (i.encoderDelayMs<0 || i.encoderDelayMs>=c.maxSampleMs) return "ENCODER_DELAY";
+        long measuredAt=i.sampleMs+i.encoderDelayMs;
+        if (sample >= 0 && (measuredAt < sample || measuredAt - sample > c.maxSampleMs)) {
             return "ENCODER_GAP";
         }
         if (unstableSince < 0) unstableSince = now;
@@ -36,14 +38,14 @@ final class Rollers {
             return "";
         }
         if (!stable && now - unstableSince >= c.maxSpinMs) return "SPIN_TIMEOUT";
-        if (i.sampleMs == sample) {
+        if (measuredAt == sample) {
             if (i.leftTicks != lastLeft || i.rightTicks != lastRight
                     || i.leftTps != previousLeft || i.rightTps != previousRight) return "ENCODER_REPLAY";
             return "";
         }
         previousLeft = i.leftTps;
         previousRight = i.rightTps;
-        long dt = i.sampleMs - sample;
+        long dt = measuredAt - sample;
         double tolerance = stable ? c.leaveFraction : c.enterFraction;
         boolean previousPair = leftOk && rightOk;
         leftOk = Math.abs(i.leftTps - left) <= tolerance * left;
@@ -55,7 +57,7 @@ final class Rollers {
                 return "ENCODER_DELTA";
             }
         }
-        sample = i.sampleMs;
+        sample = measuredAt;
         lastLeft = i.leftTicks;
         lastRight = i.rightTicks;
         if (!leftOk || !rightOk) {

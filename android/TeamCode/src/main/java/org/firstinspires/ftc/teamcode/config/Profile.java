@@ -24,8 +24,14 @@ public final class Profile {
         Pin(String name, String alias) { this.name = name; this.alias = alias; }
     }
     public final EnumMap<Role, Pin> pins = new EnumMap<>(Role.class);
-    /** Only the dedicated manual practice mode may use the active FTC name map. */
-    public final boolean wheelsByName;
+    /** T2 and T3 share the named chassis. Only T3 also uses the MyAmircode mechanisms. */
+    public final boolean wheelsByName, manualByName;
+    public static final double MANUAL_IN=-1, MANUAL_OUT=1;
+    public static final double MANUAL_LEFT=-.85, MANUAL_RIGHT=MANUAL_LEFT*.85;
+    public static final double MANUAL_HOME=.85, MANUAL_OPEN=.30;
+    // Practice input limits, not measured RPM, capacity or servo travel times.
+    public static final int MANUAL_INTAKE_MS=4000, MANUAL_SPIN_MS=8000;
+    public static final int MANUAL_X_LOCK_MS=500, MANUAL_OPEN_LIMIT_MS=450;
     public String version = "T1-passive";
     public Layout layout = Layout.UNKNOWN;
     public Alliance alliance = Alliance.UNKNOWN;
@@ -54,9 +60,10 @@ public final class Profile {
     }
     public Lane lane() { return alliance == Alliance.BLUE ? blue : red; }
 
-    private Profile() { this(false); }
-    private Profile(boolean wheelsByName) {
+    private Profile() { this(false,false); }
+    private Profile(boolean wheelsByName, boolean manualByName) {
         this.wheelsByName=wheelsByName;
+        this.manualByName=manualByName;
         String[] hints = {"frontLeft","AmirRight","backLeft","backRight","intake","shooterLeft",
                 "shooterRight","spinner","servo","","","","","imu","Webcam 1",""};
         for (Role r : Role.values()) pins.put(r, new Pin(hints[r.ordinal()], r == Role.FR ? "frontRight" : ""));
@@ -70,14 +77,21 @@ public final class Profile {
     }
     public static Profile unverified() { return new Profile(); }
     /** MyAmircode uses two independent sides. This does not certify the chassis for AUTO. */
-    public static Profile namedDrive() {
-        Profile p=new Profile(true);
-        p.version="T2-drive";
+    public static Profile namedDrive() { return named(false); }
+    public static Profile namedManual() { return named(true); }
+    private static Profile named(boolean manual) {
+        Profile p=new Profile(true,manual);
+        p.version=manual ? "T3-manual" : "T2-drive";
         p.layout=Layout.DIFFERENTIAL_4;
         p.pins.get(Role.FL).sign=-1;
         p.pins.get(Role.FR).sign=1;
         p.pins.get(Role.BL).sign=1;
         p.pins.get(Role.BR).sign=-1;
+        if (manual) {
+            p.pins.get(Role.INTAKE).sign=1;
+            p.pins.get(Role.LEFT).sign=1;
+            p.pins.get(Role.RIGHT).sign=-1;
+        }
         return p;
     }
     public static Profile robot() {
