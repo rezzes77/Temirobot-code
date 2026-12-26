@@ -2,6 +2,7 @@ package org.firstinspires.ftc.teamcode.core;
 
 import org.firstinspires.ftc.teamcode.config.Ports;
 import org.firstinspires.ftc.teamcode.config.Profile;
+import org.firstinspires.ftc.teamcode.rules.MatchTimer;
 import org.firstinspires.ftc.teamcode.config.Profile.*;
 import org.firstinspires.ftc.teamcode.core.Inputs.Pad;
 import org.firstinspires.ftc.teamcode.drive.Drive;
@@ -12,7 +13,7 @@ import org.firstinspires.ftc.teamcode.vision.VisionSample;
 /** Per START. State never crosses the AUTO to TELEOP boundary. No Android APIs. */
 public final class Controller {
     public enum Mode { INSPECT, DRY, PORT, TELEOP, AUTO, NAMED, MANUAL }
-    public static final int AUTO_MS=30_000, TELEOP_MS=120_000;
+    public static final int AUTO_MS=MatchTimer.AUTO_MS, TELEOP_MS=MatchTimer.TELEOP_MS;
     public static int periodMs(Mode mode) { return mode==Mode.AUTO ? AUTO_MS : TELEOP_MS; }
     private final Mode mode;
     private final boolean driveOnly;

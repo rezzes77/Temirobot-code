@@ -36,7 +36,7 @@ def menu():
 
 
 def compile_core(out):
-    src=[f for pkg in ("config","core","drive","intake","scoring","vision")
+    src=[f for pkg in ("config","core","drive","intake","scoring","vision","rules")
          for f in sorted((JAVA/pkg).glob("*.java"))]
     tests=sorted(f for f in (ROOT/"tests").glob("*/*.java") if f.parent.name!="sdk")
     run(*JAVAC,"-d",out,*src,*tests)
@@ -45,7 +45,7 @@ def compile_core(out):
 def jvm(out):
     compile_core(out)
     tests=TESTS.copy()
-    tests.append("tests.VisionFlowTest")
+    tests.extend(["tests.VisionFlowTest", "tests.RulesTest"])
     for name in tests:
         run("java","-ea","-cp",out,name)
     simulate(out)
@@ -131,7 +131,7 @@ def vision(out):
 
 
 def gradle(*tasks):
-    args=["./gradlew","--no-daemon","--max-workers=3","--console=plain"]
+    args=["./gradlew","--no-daemon","--max-workers=2","--console=plain"]
     if os.environ.get("TEMIROBOT_OFFLINE")=="1":
         args.append("--offline")
     run(*args,*tasks,cwd=ROOT/"android")
