@@ -74,12 +74,12 @@ abstract class RobotMode extends LinearOpMode implements Session.Source, OutputG
                 if (!opModeInInit()) break;
                 start=beforeCheck;
                 initScreen();
-                idle();
+                if (!isStarted()) IdleBudget.passive(this);
             }
             if (isStopRequested() || !isStarted()) return;
             hardEnd=start+Controller.periodMs(mode);
             if (mode==Mode.INSPECT) {
-                while (opModeIsActive() && nowMs()<hardEnd) { initScreen(); idle(); }
+                while (opModeIsActive() && nowMs()<hardEnd) { initScreen(); IdleBudget.passive(this); }
                 return;
             }
             if (!locked) choice=Plan.HOLD;
@@ -107,7 +107,7 @@ abstract class RobotMode extends LinearOpMode implements Session.Source, OutputG
             while (opModeIsActive()) {
                 long now=nowMs();
                 if (now>=hardEnd) break;
-                if (now==lastTick) { idle(); continue; }
+                if (now==lastTick) { IdleBudget.duplicate(this,lastTick); continue; }
                 lastTick=now;
                 timing.tick(now,hub.p.maxTickMs);
                 long began=log==null && duo==null?0:System.nanoTime();
@@ -142,7 +142,7 @@ abstract class RobotMode extends LinearOpMode implements Session.Source, OutputG
                             telemetry.addLine(timing.summary());
                             telemetry.update();
                         }
-                        idle();
+                        IdleBudget.passive(this);
                     }
                     break;
                 }

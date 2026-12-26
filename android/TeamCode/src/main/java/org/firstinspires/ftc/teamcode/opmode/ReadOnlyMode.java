@@ -37,7 +37,7 @@ abstract class ReadOnlyMode extends LinearOpMode {
                 start=beforeCheck;
                 beforeStart();
                 display(false);
-                idle();
+                if (!isStarted()) IdleBudget.passive(this);
             }
             if (isStopRequested() || !isStarted()) return;
             deadline=start+Controller.TELEOP_MS-margin;
@@ -46,7 +46,7 @@ abstract class ReadOnlyMode extends LinearOpMode {
             while (opModeIsActive() && running()) {
                 handleInput();
                 display(true);
-                idle();
+                IdleBudget.passive(this);
             }
             if (!isStopRequested() && nowMs()>=deadline) {
                 telemetry.addData("STOP","Diagnostic time limit");

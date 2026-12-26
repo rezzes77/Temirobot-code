@@ -42,7 +42,7 @@ public final class LifecycleContract {
         BallCheck.class,ColorCheck.class,TagCheck.class,AutoCheck.class,DuoCheck.class,DryRun.class,
         Driver.class,MatchAuto.class,PracticeDrive.class,PracticeManual.class,PracticeDuo.class);
     private enum Trial { CANCEL_INIT, IDLE, STOP_DURING_WRITE, LOST_RADIO, LOST_PAD, VETO, FAIL_WRITE,
-        MISSING_CAMERA, LATE_INIT, ZERO_FAILED, REHEARSAL, VIEW, TRACE, STOP_CAMERA_FAILURE }
+        MISSING_CAMERA, LATE_INIT, ZERO_FAILED, REHEARSAL, VIEW, TRACE, STOP_CAMERA_FAILURE, CADENCE }
     private static final class Storage extends ContextWrapper {
         final File folder;
         Storage(File folder) { super(null); this.folder=folder; }
@@ -54,6 +54,7 @@ public final class LifecycleContract {
         final LinearOpMode mode;
         final Gamepad one=new Gamepad(),two=new Gamepad();
         final String name;
+        final LoopMeter meter;
         final boolean diagnostic,duo;
         final NetworkConnectionHandler radio=NetworkConnectionHandler.getInstance();
         final Path folder;
@@ -61,12 +62,15 @@ public final class LifecycleContract {
         final Limelight3A simulatedCamera;
         final StringBuilder screen=new StringBuilder();
         int init,active,powered;
+        long previous,stopAt,zeroAt;
+        final long[] intervals=new long[2000];
         boolean interrupted;
         String last="",reason="";
         Script(Class<? extends LinearOpMode> type,Trial trial,Path root) throws ReflectiveOperationException {
             this.trial=trial;
             mode=type.getConstructor().newInstance();
             name=type.getSimpleName();
+            meter=new LoopMeter(name+"/"+trial);
             TeleOp annotation=type.getAnnotation(TeleOp.class);
             diagnostic=annotation!=null && annotation.group().equals("Diagnostics");
             duo=type==PracticeDuo.class;
@@ -88,12 +92,26 @@ public final class LifecycleContract {
 
         private void power(Wire w) {
             if (w.command==0) {
+                if (trial==Trial.CADENCE && interrupted && w.role==Role.FL && zeroAt==0) zeroAt=System.nanoTime();
                 if (trial==Trial.ZERO_FAILED && interrupted && w.role==Role.FL)
                     throw new IllegalStateException("simulated zero failure");
                 return;
             }
             check(mode.isStarted() && !mode.isStopRequested() && !diagnostic,"power outside run "+name);
             check(trial!=Trial.IDLE && trial!=Trial.CANCEL_INIT && !interrupted,"unexpected motion "+name);
+            if (trial==Trial.CADENCE) {
+                check(w.role.wheel() && Math.abs(w.command)<=1,"unexpected channel");
+                if (w.role!=Role.FL) return;
+                long now=System.nanoTime();
+                if (previous!=0) intervals[powered-1]=now-previous;
+                previous=now;
+                if (++powered==751) {
+                    interrupted=true;
+                    stopAt=System.nanoTime();
+                    LifecycleFlags.stop(mode);
+                }
+                return;
+            }
             check(w.role==Role.FL && w.command>0 && w.command<=1,"unexpected first motion "+w.role+" "+w.command);
             powered++;
             interrupted=true;
@@ -157,6 +175,8 @@ public final class LifecycleContract {
                 if (trial==Trial.MISSING_CAMERA) check(last.contains("CAMERA_UNAVAILABLE"),last);
                 one.x=false;
             }
+            meter.sample("INIT");
+            meter.begin();
             LifecycleFlags.start(mode);
             if (trial==Trial.LATE_INIT) {
                 // INIT telemetry overlaps START by longer than the live maximum tick duration.
@@ -165,7 +185,7 @@ public final class LifecycleContract {
             }
         }
         private void during() {
-            check(++active<=10,"missing stop "+name+" "+last);
+            check(++active<=(trial==Trial.CADENCE?18:10),"missing stop "+name+" "+last);
             if (simulatedCamera!=null) {
                 check(bench.writes()==0 && last.contains("READ ONLY"),"passive trace "+last);
                 if (active==1) {
@@ -248,14 +268,21 @@ public final class LifecycleContract {
             }
         }
         void execute() throws Exception {
+            meter.begin();
             mode.runOpMode();
+            if (mode.isStarted()) meter.sample("ACTIVE");
             check(mode.isStopRequested() && init>0,name+" returned unexpectedly "+last);
             check(bench.wire(Role.GATE).writes.isEmpty(),name+" unsolicited servo");
             bench.stopped();
             if (trial==Trial.CANCEL_INIT || diagnostic || mode instanceof Driver || mode instanceof MatchAuto
                     || (duo && trial==Trial.IDLE)) check(bench.writes()==0,"passive writes "+name);
             boolean motion=!diagnostic && trial!=Trial.IDLE && trial!=Trial.CANCEL_INIT && trial!=Trial.LATE_INIT;
-            check(powered==(motion?1:0),"expected one interrupted wheel write "+name+" "+last);
+            if (trial==Trial.CADENCE) {
+                check(powered==751 && stopAt>0 && zeroAt>=stopAt,"incomplete stop sample "+name);
+                Arrays.sort(intervals,0,750);
+                System.out.printf(Locale.US,"ActivePeriods %s n=750 p50_p95_p99_max_us=%.1f/%.1f/%.1f/%.1f stop_first_zero_us=%.1f%n",
+                        name,intervals[374]*.001,intervals[712]*.001,intervals[742]*.001,intervals[749]*.001,(zeroAt-stopAt)*.001);
+            } else check(powered==(motion?1:0),"expected one interrupted wheel write "+name+" "+last);
             if (trial==Trial.VETO) check(reason.contains("RELEASE_THEN_A") || reason.contains("CANCEL_BOTH"),reason);
             if (trial==Trial.FAIL_WRITE) check(reason.contains("WRITE_IllegalStateException"),reason);
             if (trial==Trial.ZERO_FAILED) check(reason.contains("ZERO_FAILED_FL"),reason);
@@ -306,6 +333,18 @@ public final class LifecycleContract {
 
     public static void main(String[] args) throws Exception {
         Path root=Paths.get(args[0]);
+        if (args.length==2 && "--meter".equals(args[1])) {
+            for (int n=0;n<3;n++) {
+                Path path=root.resolve("set"+n);
+                new Script(PracticeDuo.class,Trial.MISSING_CAMERA,path).execute();
+                new Script(DuoCheck.class,Trial.REHEARSAL,path).execute();
+                new Script(ColorCheck.class,Trial.VIEW,path).execute();
+                new Script(PracticeDrive.class,Trial.CADENCE,path).execute();
+                new Script(PracticeDuo.class,Trial.CADENCE,path).execute();
+            }
+            System.out.println("LoopCost PASS trials="+executions+" real-time SDK host only");
+            return;
+        }
         for (Class<? extends LinearOpMode> mode:MENU) {
             for (Trial trial:new Trial[]{Trial.CANCEL_INIT,Trial.IDLE}) new Script(mode,trial,root).execute();
         }
@@ -321,6 +360,8 @@ public final class LifecycleContract {
         for (Trial trial:new Trial[]{Trial.STOP_DURING_WRITE,Trial.LOST_RADIO,Trial.LOST_PAD,Trial.VETO,Trial.FAIL_WRITE,
                                       Trial.MISSING_CAMERA,Trial.LATE_INIT,Trial.ZERO_FAILED})
             new Script(PracticeDuo.class,trial,root).execute();
+        new Script(PracticeDrive.class,Trial.CADENCE,root).execute();
+        new Script(PracticeDuo.class,Trial.CADENCE,root).execute();
         System.out.println("Lifecycle PASS modes="+MENU.size()+" runs="+executions+" logs="+journals+" checks="+checks);
     }
 }

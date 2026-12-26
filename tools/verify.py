@@ -112,13 +112,13 @@ def replay(out):
     print("Replay PASS seed=20261296",digest(traces[0]))
 
 
-def sdk(out):
+def sdk(out,compare=False):
     cp=classpath(out)
     main=sorted(JAVA.rglob("*.java"))
     tests=sorted((ROOT/"android/TeamCode/src/test/java").rglob("*.java"))
     contracts=sorted((ROOT/"tests/sdk").glob("*.java"))
     run(*JAVAC,"-cp",cp,"-d",out,*main,*tests,ROOT/"tests/mechanisms/Fixture.java",*contracts)
-    if contracts:
+    if contracts and not compare:
         run("java","-ea","-cp",str(out)+os.pathsep+cp,"tests.sdk.HubContract")
         run("java","-ea","-Xms24m","-Xmx48m","-XX:+UseSerialGC","-XX:ActiveProcessorCount=2",
             "-cp",str(out)+os.pathsep+cp,"tests.sdk.InputCost")
@@ -127,19 +127,24 @@ def sdk(out):
         run("java","-ea","-cp",str(out)+os.pathsep+cp,
             "org.firstinspires.ftc.teamcode.camera.VisionJournalTest")
     print("TeamCode files",len(main),"SDK test classes",len(tests))
-    run("java","-ea","-cp",str(out)+os.pathsep+cp,"org.junit.runner.JUnitCore",
-        "org.firstinspires.ftc.teamcode.SdkContractTest","org.firstinspires.ftc.teamcode.camera.TagAdapterTest")
+    if not compare:
+        run("java","-ea","-cp",str(out)+os.pathsep+cp,"org.junit.runner.JUnitCore",
+            "org.firstinspires.ftc.teamcode.SdkContractTest","org.firstinspires.ftc.teamcode.camera.TagAdapterTest")
     # Compile the OpModes and API contracts above against unmodified FTC and Android classes.
     # Only this host process replaces the USB device, radio status and native CPU counter.
     host=out/"host"
     host.mkdir()
     actual=str(out)+os.pathsep+cp
     run(*JAVAC,"-cp",actual,"-d",host,*sorted((ROOT/"tests/sdk/host").glob("*.java")))
+    if compare:
+        import loopcost
+        loopcost.compare(out,host,actual)
+        return
     run("java","-ea","-Xmx96m","-XX:ActiveProcessorCount=2","-cp",str(host)+os.pathsep+actual,
         "tests.sdk.LifecycleContract",host/"journals",timeout=90)
     from experiments import read_robot
     traces=sorted((host/"journals").glob("*/temirobot/*.csv"))
-    if len(traces)!=10:
+    if len(traces)!=11:
         raise ValueError("Incomplete OpMode recordings")
     for path in traces:
         rows=read_robot([path])
@@ -266,7 +271,7 @@ def main():
     stages=["layout","jvm","python","legacy","sdk","vision","stress","replay","simulator"]
     android_stages=["projects","tasks","assemble","unit","lint"]
     parser.add_argument("target",nargs="?",default="check",
-        choices=stages+android_stages+["check","all","prepare","android","pack","simulate","duration"])
+        choices=stages+android_stages+["check","all","prepare","android","pack","simulate","duration","loopcost"])
     parser.add_argument("options",nargs="*",help="stress [count [seed [new-trace.csv]]] or duration [count [UTC-stop]]")
     args=parser.parse_args()
     if args.options and (args.target not in ("stress","duration") or
@@ -287,7 +292,7 @@ def main():
         actions={
             "simulate":lambda:simulate(core), "simulator":simulator,
             "replay":lambda:replay(core), "prepare":prepare, "layout":menu, "jvm":lambda:jvm(core),
-            "sdk":lambda:sdk(adapter), "stress":lambda:stress(core,args.options),
+            "sdk":lambda:sdk(adapter), "loopcost":lambda:sdk(adapter,True), "stress":lambda:stress(core,args.options),
             "duration":lambda:duration(core,args.options),
             "python":python_tests, "legacy":legacy, "vision":lambda:vision(dest),
             "projects":lambda:gradle("projects"), "tasks":lambda:gradle("tasks","--all","--warning-mode","all"),
