@@ -81,6 +81,7 @@ def simulator():
             for js in sorted((ROOT/"sim").glob("*.js")):
                 run("node","--check",js)
             run("node","--max-old-space-size=96","tools/sim/test_inputs.cjs")
+            run("node","--max-old-space-size=64","tools/vision/test_mount.cjs")
             return
     print("SKIP optional JavaScript contracts: Node 18+ not installed. No Node needed to use the simulator.")
 
@@ -217,6 +218,11 @@ def vision(out):
     cp=classpath(out)
     run(*JAVAC,"-cp",cp,"-d",out,JAVA/"vision/LimelightBalls.java",ROOT/"tests/sdk/LLPacketTest.java")
     run(*JAVAC,"-cp",cp,"-sourcepath",JAVA.parents[3],"-d",out,ROOT/"tests/sdk/SeasonPacketTest.java")
+    if shutil.which("node") and int(sp.check_output(["node","-p","process.versions.node.split('.')[0]"],text=True))>=18:
+        run(*JAVAC,"-d",out,JAVA/"vision/CameraGeometry.java",ROOT/"tests/vision/MountOracle.java")
+        run(PY,"-B","tools/vision/mount_oracle.py",out)
+    else:
+        print("SKIP optional Horn/SVD/Java consistency check (Node 18+ required).")
     run("java","-ea","-cp",str(out)+os.pathsep+cp,
         "com.qualcomm.hardware.limelightvision.SeasonPacketTest",colors,tags,carpet)
     run("java","-ea","-cp",str(out)+os.pathsep+cp,

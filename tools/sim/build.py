@@ -51,7 +51,8 @@ def build_jar(classes, destination):
     require(assets == set(names) - {"index.html"}, "sim asset mismatch "+str(assets ^ (set(names)-{"index.html"})))
     require({"examples.js", "season.js", "navigation.js", "study.js", "validity.js", "demo.js", "crew.js",
              "crew.css", "crew-demo.js", "boot.js", "practice.js", "practice.css", "score.css", "score.js", "scoring.js",
-             "observations.js","trace.js","optics.js","optics.css","survey.js","stand.js"} <= assets, "missing assets")
+             "observations.js","trace.js","optics.js","optics.css","survey.js","stand.js",
+             "mount.js","fixture.js","mount.css"} <= assets, "missing assets")
     demonstrations(check=True)
     crew_examples(classes, check=True)
     dest = destination.resolve()
@@ -98,6 +99,12 @@ def demonstrations(check):
         require(json.loads(trace.splitlines()[0])["source"] == "SYNTHETIC", "no physical camera data")
         rows[kind+"Trace"] = trace
         rows[kind+"Stations"] = (ROOT / f"data/demo/{kind}-stations.csv").read_text(encoding="ascii")
+    for kind in ("tune", "test"):
+        trace = (ROOT / f"data/demo/mount-{kind}.jsonl").read_text(encoding="ascii")
+        require(json.loads(trace.splitlines()[0])["source"] == "SYNTHETIC", "no physical stand logs")
+        rows["mount_"+kind] = trace
+    rows["mount_sheet"] = (ROOT / "data/demo/mount.csv").read_text(encoding="ascii")
+    require(all(",SYNTHETIC," in line for line in rows["mount_sheet"].splitlines()[1:]), "no physical stand data")
     src = "// Generated from data/demo. Synthetic observations.\nwindow.TEMIROBOT_DEMO=" + \
           json.dumps(rows, ensure_ascii=True, separators=(",", ":")) + ";\n"
     if check:

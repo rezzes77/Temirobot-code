@@ -1,0 +1,64 @@
+#mt-fit,#mt-geometry { scroll-margin-top:90px }
+#mount .actions a.link { display:inline-flex; align-items:center; gap:5px }
+#mt-state { margin-left:auto; color:var(--sub); font-size:14px; font-weight:570 }
+#mt-point,#mt-sheet,.mt-fields :is(input,select) { width:100%; max-width:100%; min-width:0 }
+#mt-point { text-overflow:ellipsis }
+#mt-sheet { resize:vertical; font:13px/1.8 var(--mono); background:#f7faf9; color:var(--ink);
+  border:1px solid var(--line); border-radius:var(--radius); padding:12px }
+.mt-file,.mt-logs,.mt-fields,#mt-residuals { display:grid; align-items:center; gap:12px }
+.mt-fields { grid-template-columns:repeat(4,minmax(0,1fr)) auto; align-items:end }
+.mt-fields label { display:grid; gap:6px; grid-template-columns:minmax(0,1fr); font-size:14px; font-weight:560 }
+.mt-fields label:nth-of-type(5) { grid-column:1 }
+.mt-fields :is(input,select) { font-size:15px; height:43px; padding:6px 9px }
+.mt-logs { grid-template-columns:repeat(2,minmax(0,1fr)); border-bottom:1px solid var(--line); padding-bottom:16px; gap:28px }
+.mt-file { font-size:14px; grid-template-columns:auto minmax(0,1fr) auto }
+.mt-file span { color:var(--sub); overflow-wrap:anywhere }
+#mt-fit .btn[aria-pressed=true] { color:white; background:var(--teal); border-color:var(--teal) }
+.mt-legend { display:flex; flex-wrap:wrap; gap:8px 18px; font-size:14px }
+.mt-legend span { display:inline-flex; align-items:center; gap:8px }
+.mt-legend span::before { content:''; width:10px; height:10px; background:var(--teal); border-radius:50% }
+.mt-legend span:nth-child(2)::before { background:var(--blue); border-radius:0; transform:rotate(45deg) }
+.mt-legend span:last-child::before { background:var(--gold); border:1px solid var(--ink); border-radius:0 }
+.mt-plane { font-size:13px; color:var(--sub); min-width:0 }
+.mt-plane span { display:block }
+.mt-plane span:last-child { text-align:right }
+#mt-plot { display:block; width:100%; height:clamp(290px,29vw,437px); cursor:crosshair }
+#mt-point-info { display:grid; gap:9px }
+#mt-point-info div { border-top:1px solid var(--soft); padding-top:9px; display:flex; align-items:baseline;
+  flex-wrap:wrap; justify-content:space-between; gap:4px 8px; font-size:14px }
+#mt-point-info dt { color:var(--sub) }
+#mt-point-info dd { font-weight:610; overflow-wrap:anywhere }
+#mt-pose { grid-template-columns:repeat(6,minmax(0,1fr)) }
+#mt-residuals { gap:1px 26px; grid-template-columns:repeat(2,minmax(0,1fr)) }
+#mt-residuals button { display:grid; grid-template-columns:minmax(55px,1fr) minmax(50px,2.4fr) minmax(68px,auto);
+  gap:10px; min-height:39px; align-items:center; font-size:14px; text-align:left; overflow-wrap:anywhere; border-top:1px solid var(--soft) }
+#mt-residuals button:hover { background:var(--paper) }
+#mt-residuals b { text-align:right; font-weight:570 }
+#mt-residuals meter { width:100%; min-width:0; height:16px; border:0; background:transparent }
+#mt-residuals .holdout { --bar:var(--blue) }
+#mt-residuals .training { --bar:var(--teal) }
+#mt-residuals meter::-webkit-meter-bar { background:var(--soft); border:0 }
+#mt-residuals meter::-webkit-meter-optimum-value { background:var(--bar) }
+#mt-residuals meter::-moz-meter-bar { background:var(--bar) }
+@media(max-width:1030px) {
+  #mt-pose { grid-template-columns:repeat(3,minmax(0,1fr)) }
+  .mt-logs { grid-template-columns:minmax(0,1fr); gap:10px }
+  .mt-fields { grid-template-columns:repeat(4,minmax(0,1fr)) }
+  #mt-state { width:100% }
+}
+@media(max-width:800px) {
+  #mt-residuals { grid-template-columns:minmax(0,1fr) }
+  .mt-fields { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  #mt-fit>.two-wide { grid-template-columns:minmax(0,1fr) }
+  #mt-residuals button { min-height:44px }
+}
+@media(max-width:560px) {
+  .mt-file { grid-template-columns:minmax(0,1fr) auto; gap:4px 8px }
+  .mt-file button { grid-area:1/2/3/3 }
+  .mt-file span { font-size:13px }
+  .mt-fields label { font-size:13px }
+  #mt-pose { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  #mt-point-info dd { flex-basis:100% }
+  #mt-sheet { font-size:16px }
+  #mount .actions .btn { padding-inline:11px }
+}

@@ -41,7 +41,7 @@ public final class VisionJournalTest {
             if (failStop) throw new IllegalStateException("sample failure");
         }
     }
-    private static final class Trace {
+    static final class Trace {
         final TestDevice usb=new TestDevice();
         final LimelightManager stream;
         final VisionJournal journal;
@@ -56,10 +56,13 @@ public final class VisionJournalTest {
             this(mode,()->data,128,limit,data);
         }
         Trace(Mode mode,LineJournal.Destination target,int queue,int limit,StringWriter text) {
+            this(mode,target,queue,limit,text,"SIM_"+mode);
+        }
+        Trace(Mode mode,LineJournal.Destination target,int queue,int limit,StringWriter text,String name) {
             this.mode=mode; this.text=text;
             stream=new LimelightManager(usb,LimelightConfig.standard(),mode);
             check(stream.start(),"open");
-            journal=new VisionJournal(target,stream,now,"SIM_"+mode,true,queue,limit);
+            journal=new VisionJournal(target,stream,now,name,true,queue,limit);
         }
         State sample(int index,boolean faults) throws Exception {
             now+=50;
@@ -104,7 +107,10 @@ public final class VisionJournalTest {
             }
             usb.online=!(faults && index>=17 && index<=18);
             if (faults && index==34) frame.put("pID",9);
-            usb.current=new Sample(frame,faults && j==44?222:3+(j%7));
+            return accept(frame,faults && j==44?222:3+(j%7));
+        }
+        State accept(JSONObject frame,int age) throws Exception {
+            usb.current=new Sample(frame,age);
             State state=stream.poll(now);
             journal.sample(now);
             journal.sample(now);
@@ -217,6 +223,7 @@ public final class VisionJournalTest {
             if (args.length==1) Files.write(Paths.get(args[0]).resolve(name),data,StandardOpenOption.CREATE_NEW);
             else check(Arrays.equals(Files.readAllBytes(Paths.get("data/demo",name)),data),"example changed "+name);
         }
+        MountExample.verify(args);
         failures();
         System.out.println("VisionJournalTest PASS checks="+checks+" deterministic colors/tags, slow/failed/full disk");
     }

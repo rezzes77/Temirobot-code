@@ -334,6 +334,44 @@ exercise(async({page,temp,base,file,root})=>{
   await choose('#eye-speed','4');await click('#eye-play');await changed('eye-sample','OFF');
   assert.doesNotMatch(await text('#eye-details'),/POLLEN|NECTAR/);
   await click('#eye-plot');await click('#eye-tags');
+  await click('#eye-mount');await shown('#mt-plot');
+  await has('#mt-summary',/0,46/);await has('#mt-verdict',/синтетические/);
+  const exampleTable=await download('#mt-template','mount-template.csv');
+  const physicalTable=fs.readFileSync(path.join(demo,'mount.csv'),'utf8');
+  assert.equal(exampleTable.replaceAll('\r\n','\n'),physicalTable);
+  await click('#mt-view2');await has('#mt-ylabel',/Вверх/);
+  await click('#mt-residuals button');await has('#mt-point-info',/Сдвиг/);
+  await choose('#mt-point','14');await has('#mt-point-info',/Контроль/);
+  const poseReport=JSON.parse(await download('#mt-download','mount-result.json'));
+  const poseCli=execFileSync(process.execPath,[path.join(root,'tools/vision/mount_report.cjs'),
+    ...['mount-tune.jsonl','mount-test.jsonl','mount.csv'].map(p=>path.join(demo,p))],
+    {encoding:'utf8',stdio:['ignore','pipe','pipe']});
+  assert.deepEqual(JSON.parse(poseCli),poseReport);
+  await click('#mt-new');await gone('#mt-summary');await shown('#mt-edit');
+  assert.ok(await at('#mt-download').isDisabled());
+  await at('#mt-tune-file').setInputFiles(traceDemo);await changed('mt-error','TagCheck');
+  for(const k of ['tune','test']) {
+    await at('#mt-'+k+'-file').setInputFiles(path.join(demo,'mount-'+k+'.jsonl'));
+    await changed('mt-'+k+'-name','SIM_MOUNT');
+  }
+  await input('#mt-station','A01');await input('#mt-from',101);await input('#mt-until',880);
+  await input('#mt-ahead','110,171');await input('#mt-left','26,68');await input('#mt-up','19,518');
+  await click('#mt-add');await has('#mt-status',/правки/);
+  assert.match(await at('#mt-sheet').inputValue(),/A01,101,880,C30,110.171,26.68,19.518/);
+  await click('#mt-compute');await has('#mt-error',/число точек/);
+  await at('#mt-sheet-file').setInputFiles(path.join(demo,'mount.csv'));await shown('#dialog-title');
+  await click('#dialog .primary');await gone('#dialog-title');
+  await click('#mt-compute');await shown('#mt-plot');await has('#mt-pose',/9,46/);
+  await input('#mt-sheet',physicalTable.replace('272.671','282.671'));await gone('#mt-fit');
+  await click('#mt-compute');await has('#mt-verdict',/выше допуска/);
+  const badPose=JSON.parse(await download('#mt-download','repeat.json'));
+  assert.equal(badPose.status,'REPEAT');assert.deepEqual(badPose.model,poseReport.model);
+  await input('#mt-sheet',physicalTable.replace('A01','B01'));await click('#mt-compute');
+  await has('#mt-error',/уникальное/);await gone('#mt-fit');
+  assert.ok(await at('#mt-download').isDisabled());
+  await click('#mt-demo');await click('#dialog .primary');await shown('#mt-plot');
+  await click('#mount a');await shown('#eye-view');
+  console.log('Mount PASS paired imports, form, draft, holdout warning, chart, stale results cleared, CLI parity');
   await click('#optics .actions a');await shown('#to-practice');
   console.log('Limelight JSONL PASS arrival gaps, filters, tags, CSV, rejected import and END');
 
@@ -513,7 +551,10 @@ exercise(async({page,temp,base,file,root})=>{
         await click('#sc-example');await click('#dialog .primary');
       }
       if(key==='log') {
-        await click('#to-optics');await shown('#eye-view');await click('#eye-stand');await sheet();await click('#optics .actions a');
+        await click('#to-optics');await shown('#eye-view');await click('#eye-stand');await sheet();
+        await click('#eye-mount');await shown('#mt-plot');await sheet();
+        await click('#mt-new');await shown('#mt-edit');await sheet();
+        await click('#mt-demo');await shown('#mt-plot');await click('#mount a');await click('#optics .actions a');
         await click('#to-practice');await shown('#obs-source');await sheet();
       }
       if(key==='match') {
@@ -525,7 +566,7 @@ exercise(async({page,temp,base,file,root})=>{
       }
     }
   }
-  console.log('80 layout checks PASS, plus 8 changed score cards');
+  console.log('96 layout checks PASS, plus 8 changed score cards');
   await page.goto(file);
   await verifyGame();await has('#connection',/Офлайн/);
   await click('#inspect-lens');await has('#dialog-body',/ID 34/);await click('#dialog-close');
