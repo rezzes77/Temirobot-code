@@ -178,6 +178,8 @@ public final class RulesTest {
         v.startWidth=v.startLength=v.startHeight=v.maxShort=18;
         v.maxLong=24; v.maxHeight=29;
         v.motors=v.servos=8; v.mainBatteries=v.switches=v.controllers=v.stations=1;
+        v.extraExpansionHubs=1;
+        v.consoleWidth=36; v.consoleDepth=18; v.consoleHeight=24;
         v.hardStops=v.singleAssembly=v.actuatorListChecked=v.approvedNiMH=v.powerPaths=true;
         v.approvedController=v.approvedStation=v.touchAccessible=v.consoleMeasured=true;
         v.onlyOfficialRadio=v.driverOnlyConnected=v.noExtraStreaming=v.androidConfigured=true;
@@ -185,6 +187,8 @@ public final class RulesTest {
         ok(v.review().isEmpty());
         v.maxHeight=29.01; v.motors=9; v.noExtraStreaming=false; v.startWidth=Double.NaN;
         ok(v.review().size()==4);
+        v.extraExpansionHubs=2; v.consoleDepth=18.01;
+        ok(v.review().size()==6);
     }
     public static void main(String[] args) {
         timing(); control(); example(); properties(); inspection();

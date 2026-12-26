@@ -10,6 +10,8 @@ public final class Inspection {
     }
     public double startWidth, startLength, startHeight, maxShort, maxLong, maxHeight;
     public int motors = -1, servos = -1, mainBatteries, switches, controllers, stations;
+    public int extraExpansionHubs = -1;
+    public double consoleWidth, consoleDepth, consoleHeight;
     public boolean hardStops, singleAssembly, actuatorListChecked, approvedNiMH, powerPaths;
     public boolean approvedController, approvedStation, touchAccessible, consoleMeasured;
     public boolean onlyOfficialRadio, driverOnlyConnected, noExtraStreaming, androidConfigured;
@@ -26,11 +28,13 @@ public final class Inspection {
         if (motors < 0 || motors > 8 || servos < 0 || servos > 8 || !actuatorListChecked)
             issues.add(Issue.MOTORS_R501_503);
         if (mainBatteries != 1 || switches != 1 || !approvedNiMH || !powerPaths) issues.add(Issue.POWER_R601_603);
-        if (controllers != 1 || !approvedController) issues.add(Issue.CONTROL_R701_703);
+        if (controllers != 1 || extraExpansionHubs < 0 || extraExpansionHubs > 1 || !approvedController)
+            issues.add(Issue.CONTROL_R701_703);
         if (!onlyOfficialRadio || !driverOnlyConnected || !noExtraStreaming || !androidConfigured)
             issues.add(Issue.WIFI_R704_711_904);
         if (!usbChecked || !supportedCameras || !unmodifiedOtherCoprocessors) issues.add(Issue.VISION_R702_708);
-        if (stations != 1 || !approvedStation || !touchAccessible || !consoleMeasured)
+        if (stations != 1 || !approvedStation || !touchAccessible || !consoleMeasured
+                || !within(consoleWidth,36) || !within(consoleDepth,18) || !within(consoleHeight,24))
             issues.add(Issue.DRIVER_R901_903);
         return issues;
     }
