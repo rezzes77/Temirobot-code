@@ -56,6 +56,10 @@
 
 При проверке стека FLOWER сохранялся исходный порядок списков. Для всех 16 415 матчей обратный порядок каждого списка даёт те же суммарные очки альянсов. Поэтому сам срез не подтверждает, какой конец списка нижний. Ориентацию проверяют отдельными искусственными примерами с разными цветами в RulesTest. Расчёт не подбирает порядок под конкретный итог.
 
+## Отдельная проверка мероприятий без отбора
+
+Дополнительно обработаны все 123 опубликованных события NonAdvancement, десять неопубликованных в выгрузку не попали. Из 2 179 записей 33 не имеют сыгранного результата, ещё четыре не соответствуют принятой схеме. В двух играх KZASN1 суммы в зонах превышают 56, а в двух финалах USUTSAS1 всего две команды. Причины расхождения не устанавливались. См. [исключения](../data/nonadvancement/source.json). Для 2 142 проверенных игр из 122 событий медианы составили 41,5 в квалификациях и 63 в плей-офф. Эту группу не смешивали с основной. Для всего каталога получено 18 557 пригодных протоколов и проверено 37 114 результатов альянсов. Данные не содержат персональных сведений участников.
+
 ## Воспроизведение
 
 Из корня проекта в Python 3.11 без дополнительных библиотек и без интернета.
@@ -66,6 +70,7 @@ python3.11 -B tools/season/analyze.py --intervals
 python3.11 -B tools/season/analyze.py --region KZ
 python3.11 -B tools/season/analyze.py --event KZAKQ1
 python3.11 -B tools/season/analyze.py --type Qualifier
+python3.11 -B tools/season/analyze.py --data data/nonadvancement
 python3.11 -B tools/season/render.py --check
 ./tools/verify.sh jvm
 ```
@@ -78,4 +83,6 @@ python3.11 -B tools/season/render.py --check
 python3.11 -B tools/season/download.py .verify/scout-new --online --through 2026-12-26
 python3.11 -B tools/season/prepare.py .verify/scout-new --out .verify/facts-new --through 2026-12-26
 python3.11 -B tools/season/analyze.py --data .verify/facts-new
+python3.11 -B tools/season/download.py .verify/scout-new --online --supplement --through 2026-12-26
+python3.11 -B tools/season/prepare.py .verify/scout-new --supplement --out .verify/supplement --through 2026-12-26
 ```

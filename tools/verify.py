@@ -48,6 +48,7 @@ def jvm(out):
     tests.extend(["tests.VisionFlowTest", "tests.RulesTest", "tests.SeasonOracle"])
     for name in tests:
         run("java","-ea","-cp",out,name)
+    run("java","-ea","-cp",out,"tests.SeasonOracle","data/nonadvancement/scores.csv.gz")
     simulate(out)
 
 

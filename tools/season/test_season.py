@@ -90,6 +90,15 @@ class Snapshot(unittest.TestCase):
         self.assertEqual(analyze.quantile([1,4,6,8],.5),5)
         self.assertIsNone(analyze.quantile([],0))
 
+    def test_separate_supplement(self):
+        ms,events,source=analyze.load(prepare.ROOT/'data'/'nonadvancement')
+        self.assertFalse(set(events).intersection(self.events))
+        self.assertEqual(len(ms),2142)
+        self.assertTrue(all(e['type']=='NonAdvancement' for e in events.values()))
+        counts=source['counts']
+        self.assertEqual(counts['invalid'],4)
+        self.assertEqual(len(ms)+counts['invalid']+counts['unplayed_or_unscored'],counts['scheduled'])
+
 
 if __name__=='__main__':
     unittest.main()

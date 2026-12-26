@@ -1,0 +1,211 @@
+{
+  "catalog": 762,
+  "checks": {},
+  "counts": {
+    "cached_events": 123,
+    "excluded_events": 639,
+    "invalid": 4,
+    "matches": 2142,
+    "scheduled": 2179,
+    "stack_either": 2142,
+    "unplayed_or_unscored": 33,
+    "used_events": 122
+  },
+  "event_types": [
+    "NonAdvancement"
+  ],
+  "issues": [
+    [
+      "KZASN1",
+      20,
+      "combined stock"
+    ],
+    [
+      "KZASN1",
+      30001,
+      "combined stock"
+    ],
+    [
+      "USCALACLS1",
+      13,
+      "unplayed or missing scores"
+    ],
+    [
+      "USCALACLS1",
+      14,
+      "unplayed or missing scores"
+    ],
+    [
+      "USCALACLS1",
+      15,
+      "unplayed or missing scores"
+    ],
+    [
+      "USCALAESS1",
+      18,
+      "unplayed or missing scores"
+    ],
+    [
+      "USCALAESS1",
+      19,
+      "unplayed or missing scores"
+    ],
+    [
+      "USCALAESS1",
+      20,
+      "unplayed or missing scores"
+    ],
+    [
+      "USCALALAS2",
+      11,
+      "unplayed or missing scores"
+    ],
+    [
+      "USCALALAS2",
+      12,
+      "unplayed or missing scores"
+    ],
+    [
+      "USCALALAS3",
+      20,
+      "unplayed or missing scores"
+    ],
+    [
+      "USCOMOS",
+      11,
+      "unplayed or missing scores"
+    ],
+    [
+      "USCOMOS",
+      12,
+      "unplayed or missing scores"
+    ],
+    [
+      "USCOMSS",
+      10,
+      "unplayed or missing scores"
+    ],
+    [
+      "USCOMSS",
+      11,
+      "unplayed or missing scores"
+    ],
+    [
+      "USCOMSS",
+      12,
+      "unplayed or missing scores"
+    ],
+    [
+      "USHIHON",
+      15,
+      "unplayed or missing scores"
+    ],
+    [
+      "USHIHON",
+      16,
+      "unplayed or missing scores"
+    ],
+    [
+      "USHIHON",
+      17,
+      "unplayed or missing scores"
+    ],
+    [
+      "USIASOS",
+      21,
+      "unplayed or missing scores"
+    ],
+    [
+      "USIASOS",
+      22,
+      "unplayed or missing scores"
+    ],
+    [
+      "USIASOS",
+      23,
+      "unplayed or missing scores"
+    ],
+    [
+      "USMABON",
+      14,
+      "unplayed or missing scores"
+    ],
+    [
+      "USMABON",
+      15,
+      "unplayed or missing scores"
+    ],
+    [
+      "USMABON",
+      16,
+      "unplayed or missing scores"
+    ],
+    [
+      "USMABON",
+      17,
+      "unplayed or missing scores"
+    ],
+    [
+      "USORPEN",
+      23,
+      "unplayed or missing scores"
+    ],
+    [
+      "USORPEN",
+      24,
+      "unplayed or missing scores"
+    ],
+    [
+      "USORPEN",
+      25,
+      "unplayed or missing scores"
+    ],
+    [
+      "USORPON",
+      20,
+      "unplayed or missing scores"
+    ],
+    [
+      "USORPON",
+      21,
+      "unplayed or missing scores"
+    ],
+    [
+      "USORPON",
+      22,
+      "unplayed or missing scores"
+    ],
+    [
+      "USPAKSN",
+      27,
+      "unplayed or missing scores"
+    ],
+    [
+      "USPAKSN",
+      28,
+      "unplayed or missing scores"
+    ],
+    [
+      "USPAKSN",
+      29,
+      "unplayed or missing scores"
+    ],
+    [
+      "USUTSAS1",
+      20001,
+      "roster size or duplicate"
+    ],
+    [
+      "USUTSAS1",
+      20002,
+      "roster size or duplicate"
+    ]
+  ],
+  "season": 2026,
+  "sha256": {
+    "events.csv": "21d1372b01846faaec2abe46fec8a29cff9978daf9ea5631d51c612a595775c9",
+    "scores.csv.gz": "97f3edd21d29956583a0abd070635b36e93af3107fc9e4a3a58855c4428eef7c"
+  },
+  "source": "https://api.ftcscout.org/rest/v1/events/",
+  "through": "2026-12-26"
+}
