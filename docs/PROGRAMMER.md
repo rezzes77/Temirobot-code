@@ -18,6 +18,8 @@
 
 ### Окружение сборки
 
+На Mac команды проверена Android Studio 2026.2 со встроенной JBR 25.0.4.1. У проекта отдельно выбран Temurin 21 через `GRADLE_LOCAL_JAVA_HOME`. Это выбор для сборки Gradle. Конфигурация конкретного компьютера отсутствует в ZIP. При распаковке на другой машине укажите JDK 21 и путь к SDK на этой машине.
+
 - Для Android используйте JDK 21, Gradle Wrapper 9.1.0, Android Gradle Plugin 8.13.2, compileSdk 30, Build Tools 35.0.0, minSdk 24, targetSdk 28. Эти версии относятся к комплекту [FIRST v12.0](https://github.com/FIRST-Tech-Challenge/FtcRobotController/tree/v12.0). Язык исходников TeamCode ограничен Java 8. Встроенный JDK Studio подходит, если его версия 21.
 - В Android Studio выберите File → Open → `android`. В настройках Gradle выберите Wrapper и JDK 21. В SDK Manager проверьте Android 11 API 30, Platform Tools и Build Tools. Укажите текущую папку SDK через Studio или `ANDROID_HOME`. Не переносите чужой `local.properties`. Android Emulator для этой проверки не нужен.
 - Для сценариев проверки на Mac используется Python 3.11. Полный режим ставит только пакеты [requirements.txt](../tools/vision/requirements.txt) в локальную `.venv`. У OpenCV разные варианты для Python, JVM на Mac и Android. Не подменяйте один другим.

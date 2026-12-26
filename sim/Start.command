@@ -1,20 +1,66 @@
 #!/bin/bash
 set -eu
 cd "$(dirname "$0")"
-if [ -z "${JAVA_HOME:-}" ]; then
-    JAVA_HOME="$(/usr/libexec/java_home -v 21 2>/dev/null || true)"
-    studio="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
-    if [ -z "$JAVA_HOME" ] && [ -x "$studio/bin/java" ]; then JAVA_HOME="$studio"; fi
+mode=${1:---open}
+case "$mode" in
+    --open|--no-open|--check) ;;
+    *) echo "Start.command [--open|--no-open|--check]" >&2; exit 2 ;;
+esac
+if [ "$#" -gt 1 ]; then echo "Use one mode only." >&2; exit 2; fi
+jar=Temirobot-Simulator.jar
+args=(-ea -XX:+UseSerialGC -XX:ActiveProcessorCount=2 -Xms24m -Xmx88m)
+# Finder does not inherit the interactive shell. Use only an installed JDK.
+select_temirobot_java() {
+    local bin="$1" major=""
+    [ -n "$bin" ] && [ -x "$bin/java" ] || return 1
+    [ -f "$jar" ] || [ -x "$bin/javac" ] || return 1
+    major=$("$bin/java" -XX:+UseSerialGC -Xmx32m -XX:ActiveProcessorCount=2 -version 2>&1 |
+        sed -nE 's/.*version "([0-9]+).*/\1/p' | head -1)
+    case "$major" in ''|*[!0-9]*) return 1 ;; esac
+    [ "$major" -ge 11 ] || return 1
+    export JAVA_HOME="${bin%/bin}" PATH="$bin:$PATH"
+    return 0
+}
+find_temirobot_java() {
+    local home="" current=""
+    if [ -n "${JAVA_HOME:-}" ] && select_temirobot_java "$JAVA_HOME/bin"; then return 0; fi
+    if [ -x /usr/libexec/java_home ]; then
+        home=$(/usr/libexec/java_home -F -v 21 2>/dev/null || true)
+        if [ -n "$home" ] && select_temirobot_java "$home/bin"; then return 0; fi
+    fi
+    for home in "/Applications/Android Studio.app" "$HOME/Applications/Android Studio.app"; do
+        if select_temirobot_java "$home/Contents/jbr/Contents/Home/bin"; then return 0; fi
+    done
+    current=$(command -v java || true)
+    if [ -n "$current" ] && [ "$current" != "/usr/bin/java" ]; then
+        select_temirobot_java "$(dirname "$current")" && return 0
+    fi
+    # On macOS /usr/bin/java can show the installation dialog when no VM is available.
+    if [ -x /usr/libexec/java_home ]; then
+        home=$(/usr/libexec/java_home 2>/dev/null || true)
+        if [ -n "$home" ]; then select_temirobot_java "$home/bin" && return 0; fi
+    elif [ -n "$current" ]; then select_temirobot_java "$(dirname "$current")" && return 0
+    fi
+    return 1
+}
+if find_temirobot_java; then
+    if [ -f "$jar" ]; then
+        exec java "${args[@]}" -jar "$jar" "$mode"
+    fi
+    if [ -f ../tools/sim/build.py ]; then
+        for interpreter in python3.11 python3; do
+            if command -v "$interpreter" >/dev/null 2>&1 && "$interpreter" -B -c 'import sys; sys.exit(sys.version_info < (3, 11))'; then
+                cd ..
+                exec "$interpreter" -B tools/sim/build.py run --mode "${mode#--}"
+            fi
+        done
+    fi
 fi
-if [ -n "$JAVA_HOME" ]; then export JAVA_HOME PATH="$JAVA_HOME/bin:$PATH"; fi
-if [ -f "Temirobot-Simulator.jar" ]; then
-    exec java -ea -XX:+UseSerialGC -XX:ActiveProcessorCount=2 -Xms24m -Xmx88m -jar "Temirobot-Simulator.jar" --open
+echo "Для готового JAR нужна Java. Рекомендуется JDK 21 из Android Studio." >&2
+echo "Для пересборки из исходников нужны JDK 21 и Python 3.11." >&2
+if [ "$mode" = "--open" ] && [ -f index.html ] && command -v open >/dev/null 2>&1; then
+    echo "Открываю встроенные повторы без Java."
+    exec open index.html
 fi
-if [ -f "../tools/sim/build.py" ] && command -v javac >/dev/null 2>&1; then
-    cd ..
-    if command -v python3.11 >/dev/null 2>&1; then exec python3.11 -B tools/sim/build.py run; fi
-    if command -v python3 >/dev/null 2>&1; then exec python3 -B tools/sim/build.py run; fi
-    cd sim
-fi
-echo "Доступны встроенные повторы. Для новых сценариев нужны JDK 21 и Python 3.11."
-exec open index.html
+echo "Для просмотра без Java распакуйте ZIP с исходниками и откройте sim/index.html." >&2
+exit 1

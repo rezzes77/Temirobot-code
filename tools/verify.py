@@ -75,6 +75,7 @@ def simulator():
     run(sys.executable,"-B","tools/sim/report.py","--check")
     run(sys.executable,"-B","tools/sim/validity.py","--check")
     run(sys.executable,"-B","tools/sim/build.py","check")
+    run(sys.executable,"-B","tools/sim/test_launch.py")
     if shutil.which("node"):
         major=int(sp.check_output(["node","-p","process.versions.node.split('.')[0]"],text=True))
         if major>=18:

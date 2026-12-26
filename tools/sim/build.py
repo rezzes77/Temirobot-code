@@ -85,10 +85,11 @@ def build_jar(classes, destination):
                 pdf=doc.read_bytes()
                 require(pdf.startswith(b"%PDF-"), document)
                 write_file(z, "board/"+asset, pdf)
-            write_file(z, "board/files.txt", ("\n".join(names+list(PRINT))+"\n").encode("ascii"))
             for path in files:
                 require(not path.is_symlink() and path.stat().st_size < 5_000_000, path)
                 write_file(z, "board/"+path.name, path.read_bytes())
+            rows = [f"{z.getinfo('board/'+name).CRC:08x} {name}\n" for name in names+list(PRINT)]
+            write_file(z, "board/files.txt", "".join(rows).encode("ascii"))
         with zipfile.ZipFile(work) as z:
             require(z.testzip() is None, "jar CRC")
         os.replace(work, dest)
@@ -294,7 +295,9 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("target", choices=["jar", "examples", "check", "full", "quick", "run", "demos", "crew"])
     p.add_argument("--output", type=Path, help="new output JAR or CSV.gz file")
+    p.add_argument("--mode", choices=["open", "no-open", "check"], default="open")
     args = p.parse_args()
+    require(args.target=="run" or args.mode=="open", "--mode is only for run")
     if args.target == "demos":
         require(not args.output, "unexpected output option")
         demonstrations(check=False)
@@ -324,7 +327,7 @@ def main():
         if args.target in ("jar", "check", "run"):
             build_jar(classes, args.output or JAR)
     if args.target == "run":
-        execute(*EXEC, "-jar", JAR, "--open")
+        execute(*EXEC, "-jar", JAR, "--"+args.mode)
 
 
 if __name__ == "__main__":

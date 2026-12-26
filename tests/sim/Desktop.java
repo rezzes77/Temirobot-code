@@ -13,27 +13,38 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
-import java.util.HashSet;
-import java.util.Set;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.zip.CRC32;
 
 /** Local practice only. No filesystem API, robot connection, credentials or remote assets. */
 public final class Desktop {
     private final HttpServer server;
     private final String host,origin;
-    private final Set<String> files=new HashSet<>();
+    private final Map<String,Long> files;
     private final LiveLab.Cursor lane=new LiveLab.Cursor();
 
-    private Desktop() throws IOException {
+    private static Map<String,Long> manifest() throws IOException {
+        Map<String,Long> files=new LinkedHashMap<>();
         try (BufferedReader lines=new BufferedReader(new InputStreamReader(asset("files.txt"),StandardCharsets.US_ASCII))) {
-            String name;
-            while ((name=lines.readLine())!=null) {
+            String line;
+            while ((line=lines.readLine())!=null) {
+                if (!line.matches("[0-9a-f]{8} .+")) throw new IOException("invalid manifest row");
+                String name=line.substring(9);
                 if (!name.matches("[a-z0-9_-]+\\.(js|html|css|svg|woff2)")
                         && !name.equals("charuco-a4.pdf") && !name.equals("t5-field.pdf"))
                     throw new IOException("asset manifest");
-                files.add(name);
+                if (files.put(name,Long.parseLong(line.substring(0,8),16))!=null)
+                    throw new IOException("duplicate resource");
             }
         }
-        if (!files.contains("index.html")) throw new IOException("incomplete practice board");
+        for (String required:new String[]{"index.html","boot.js","scout-data.js","examples.js","crew-demo.js",
+                "live-demo.js","t5-field.pdf","charuco-a4.pdf"})
+            if (!files.containsKey(required)) throw new IOException("missing "+required);
+        return files;
+    }
+    private Desktop() throws IOException {
+        files=manifest();
         server=HttpServer.create(new InetSocketAddress(InetAddress.getByName("127.0.0.1"),0),8);
         host="127.0.0.1:"+server.getAddress().getPort();
         origin="http://"+host;
@@ -41,7 +52,7 @@ public final class Desktop {
     }
     private static InputStream asset(String path) throws IOException {
         InputStream in=Desktop.class.getResourceAsStream("/board/"+path);
-        if (in==null) throw new IOException("missing asset in simulator jar");
+        if (in==null) throw new IOException("missing simulator asset "+path);
         return in;
     }
     private static byte[] data(String path) throws IOException {
@@ -142,11 +153,36 @@ public final class Desktop {
                 return;
             }
             String name=path.equals("/")?"index.html":path.substring(1);
-            if (files.contains(name)) reply(e,200,mime(name),data(name));
+            if (files.containsKey(name)) reply(e,200,mime(name),data(name));
             else text(e,404,"Not found");
         } finally { e.close(); }
     }
+    /** Quick offline rehearsal after copying the kit. No listener, browser, file writes or devices. */
+    private static void selfCheck() throws IOException {
+        Map<String,Long> all=manifest();
+        byte[] buffer=new byte[16384];
+        for (Map.Entry<String,Long> entry:all.entrySet()) {
+            CRC32 crc=new CRC32();
+            try (InputStream in=asset(entry.getKey())) {
+                int n;
+                while ((n=in.read(buffer))!=-1) crc.update(buffer,0,n);
+            }
+            if (crc.getValue()!=entry.getValue()) throw new IOException("damaged resource "+entry.getKey());
+        }
+        String html=new String(data("index.html"),StandardCharsets.UTF_8);
+        if (!html.contains("data-engine=\"desktop\"")) throw new IOException("desktop mode not available");
+        Scenario test=ReplayCli.parse("27000000 RED QUALIFICATION BALANCED BASE NONE".split(" "));
+        String match=Trace.generate(test);
+        String duo=LiveLab.review(LiveLabTest.EXAMPLE,true);
+        if (!match.contains("\"frames\":[[0,") || !match.contains("[158000,[[")
+                || !duo.contains(",CLOSED,") || !duo.contains("SIM_LIVE_"))
+            throw new IOException("practice exercise incomplete");
+        System.out.println("Temirobot PASS | files="+all.size()+" | match=158s | Duo=CLOSED");
+    }
     public static void main(String[] args) throws IOException {
+        if (args.length>1 || (args.length==1 && !args[0].equals("--open") && !args[0].equals("--no-open")
+                && !args[0].equals("--check"))) throw new IllegalArgumentException("Use --open, --no-open or --check");
+        if (args.length==1 && args[0].equals("--check")) { selfCheck(); return; }
         Desktop app=new Desktop();
         app.server.start();
         String link=app.origin+"/";
