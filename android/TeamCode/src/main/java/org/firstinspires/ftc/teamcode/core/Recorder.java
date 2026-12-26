@@ -1,9 +1,6 @@
 package org.firstinspires.ftc.teamcode.core;
 
-import java.io.*;
-import java.nio.charset.StandardCharsets;
-import java.util.concurrent.ArrayBlockingQueue;
-import java.util.concurrent.TimeUnit;
+import java.io.File;
 import org.firstinspires.ftc.teamcode.scoring.Mechanisms;
 import org.firstinspires.ftc.teamcode.vision.ColorDetections;
 import org.firstinspires.ftc.teamcode.config.Profile.Role;
@@ -15,12 +12,9 @@ public final class Recorder implements AutoCloseable {
         +"pickup_requests,feed_requests,inventory,cam,seen,target,u,v,q,left_deg,tags,cluster,"
         +"cmd_fl,cmd_fr,cmd_bl,cmd_br,cmd_intake,gate_cmd,roller_left,roller_right,roller_unit,"
         +"armed,zero_failures,dropped";
-    public interface Destination { Writer open() throws IOException; }
-    private final ArrayBlockingQueue<String> pending;
+    public interface Destination extends LineJournal.Destination {}
+    private final LineJournal writer;
     private final Diagnostics stats;
-    private final Thread worker;
-    private volatile boolean finished,failed;
-    private volatile String terminal;
     public int dropped;
     private String lastState="",lastMechanism="",lastWhy="",lastCamera="",lastInventory="";
     private int lastCollected=-1,lastReleased=-1,lastAttempts=-1,lastFeeds=-1;
@@ -30,44 +24,20 @@ public final class Recorder implements AutoCloseable {
     public Recorder(int limit, Destination target) {
         this(limit,target,null);
     }
-    public Recorder(int limit, Destination target,Diagnostics stats) {
+    public Recorder(int limit, LineJournal.Destination target,Diagnostics stats) {
         this.stats=stats;
-        pending=new ArrayBlockingQueue<>(limit);
-        worker=new Thread(() -> write(target),"Temirobot-log");
-        worker.setDaemon(true);
-        worker.start();
+        writer=new LineJournal(limit,target,stats==null ? HEADER : HEADER+Diagnostics.COLUMNS);
     }
     public static Recorder start(File folder, String run) {
         return start(folder,run,null);
     }
     public static Recorder start(File folder, String run,Diagnostics stats) {
-        return new Recorder(256,()-> {
-            if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException("log directory");
-            File file=new File(folder,run+".csv");
-            if (!file.createNewFile()) throw new IOException("run exists");
-            return new OutputStreamWriter(new FileOutputStream(file),StandardCharsets.UTF_8);
-        },stats);
-    }
-    private void write(Destination target) {
-        try (BufferedWriter w=new BufferedWriter(target.open())) {
-            w.write(HEADER);
-            if (stats!=null) w.write(Diagnostics.COLUMNS);
-            w.newLine();
-            int remaining=20;
-            while (!finished || !pending.isEmpty()) {
-                String line=pending.poll(50,TimeUnit.MILLISECONDS);
-                if (line!=null) {
-                    w.write(line); w.newLine();
-                    if (--remaining==0) { w.flush(); remaining=20; }
-                }
-            }
-            if (terminal!=null) { w.write(terminal); w.newLine(); }
-        } catch (Exception error) { failed=true; }
+        return new Recorder(256,LineJournal.newFile(folder,run+".csv"),stats);
     }
     public void offer(String line) {
-        if (finished || failed || !pending.offer(line)) dropped++;
+        if (!writer.offer(line)) dropped++;
     }
-    public boolean failed() { return failed; }
+    public boolean failed() { return writer.failed(); }
     private static String clean(String s) {
         if (s==null || s.isEmpty()) return "";
         String value=s.replace(',','_').replace('\n','_').replace('\r','_').replace('"','_');
@@ -83,7 +53,7 @@ public final class Recorder implements AutoCloseable {
      * Actual failures to write zero have a separate count. Never wait for disk I/O on STOP. */
     public void finish(String run,String profile,String phase,long ms,Mechanisms.Output status,
                        String reason,int zeroFailures) {
-        if (finished) return;
+        if (writer.finished()) return;
         Command end=new Command(ms).stop(reason);
         try { row(run,profile,phase,Math.max(0,ms),0,new Inputs(),end,status,reason,true,zeroFailures); }
         finally { close(); }
@@ -142,10 +112,10 @@ public final class Recorder implements AutoCloseable {
         csv.append(',').append(c.spinning() ? "power" : c.mech.leftTps!=0 ? "tps" : "off");
         csv.append(',').append(c.authorized?1:0).append(',').append(zeroFailures).append(',').append(dropped);
         if (stats!=null) csv.append(stats.consume());
-        if (end) terminal=csv.toString();
+        if (end) writer.finish(csv.toString());
         else offer(csv.toString());
     }
-    @Override public void close() { finished=true; }
+    @Override public void close() { writer.close(); }
     /** Tests may wait for the writer AFTER outputs were stopped. */
-    public boolean await(long ms) throws InterruptedException { worker.join(ms); return !worker.isAlive(); }
+    public boolean await(long ms) throws InterruptedException { return writer.await(ms); }
 }

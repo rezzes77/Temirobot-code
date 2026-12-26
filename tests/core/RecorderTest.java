@@ -9,6 +9,7 @@ import java.nio.file.Paths;
 import java.util.concurrent.CountDownLatch;
 import org.firstinspires.ftc.teamcode.core.Command;
 import org.firstinspires.ftc.teamcode.core.Inputs;
+import org.firstinspires.ftc.teamcode.core.LineJournal;
 import org.firstinspires.ftc.teamcode.core.Recorder;
 import org.firstinspires.ftc.teamcode.scoring.Mechanisms;
 import org.firstinspires.ftc.teamcode.vision.CameraGeometry;
@@ -94,10 +95,39 @@ public final class RecorderTest {
                 "terminal slot survives full queue");
     }
 
+    private static void storage() throws Exception {
+        Path folder=Files.createTempDirectory("temirobot-journal-");
+        Path path=folder.resolve("T01.csv");
+        try {
+            for (String invalid:new String[]{"","/test.csv","../run","x/child","T\nfile","a\\b"}) {
+                boolean rejected=false;
+                try { LineJournal.newFile(folder.toFile(),invalid); }
+                catch (IllegalArgumentException expected) { rejected=true; }
+                ok(rejected,"local names only");
+            }
+            LineJournal.Destination file=LineJournal.newFile(folder.toFile(),"T01.csv");
+            LineJournal sink=new LineJournal(1,file,"header");
+            ok(sink.offer("one"),"queued");
+            sink.finish("final"); sink.finish("second"); sink.close();
+            ok(!sink.offer("late") && sink.await(2000) && sink.drained() && !sink.failed(),"drain");
+            LineJournal duplicate=new LineJournal(1,file,"another");
+            duplicate.finish("unexpected");
+            ok(duplicate.await(2000) && duplicate.failed(),"existing file preserved");
+            ok(Files.readAllLines(path).equals(java.util.Arrays.asList("header","one","final")),"line order");
+            LineJournal broken=new LineJournal(1,()->{throw new IOException("full volume");},"test");
+            broken.finish("no write");
+            ok(broken.await(2000) && broken.drained() && broken.failed(),"file open failure");
+        } finally {
+            Files.deleteIfExists(path);
+            Files.deleteIfExists(folder);
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         String trace=new RecorderTest().simulate();
         ok(trace.equals(new RecorderTest().simulate()),"non-deterministic capture");
         fullQueue();
+        storage();
         Path stored=Paths.get(args.length==0 ? "data/demo/duo.csv" : args[0]);
         byte[] raw=trace.getBytes(StandardCharsets.UTF_8);
         if (args.length==1) Files.write(stored,raw);
