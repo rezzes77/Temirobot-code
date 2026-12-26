@@ -225,6 +225,45 @@ exercise(async({page,temp,base,file,root})=>{
   await choose('#log-channel','cadence');
   await click('#log-filter');await at('#log-events button').last().click();
   await has('#log-sample',/DEADLINE_OR_GAP/);
+
+  await click('#to-practice');await shown('#obs-run');
+  await has('#obs-source',/FIELD/);
+  await at('#obs-robot').setInputFiles(path.join(demo,'duo.csv'));
+  await has('#obs-error',/симулятора/);
+  await click('#obs-store');await has('#obs-error',/списка/);
+  for(const [key,value] of Object.entries({run:'TTEST',session:'S1',driver:'D01',battery_band:'B1',
+          position:'A1',pair:'P1',window_ms:9200,exits:1,hits:2})) await input('#obs-'+key,value);
+  await choose('#obs-side','RED');await choose('#obs-variant','A');
+  await click('#obs-store');await has('#obs-error',/Больше допустимого/);
+  await input('#obs-hits','');
+  await input('#obs-jams','1');await shown('#obs-alarm');
+  await tab('match');await tab('log');await click('#to-practice');
+  assert.equal(await at('#obs-run').inputValue(),'TTEST');
+  await click('#obs-demo');await shown('#obs-confirm');await click('#dialog-close');
+  await click('#obs-store');await has('#obs-list',/TTEST/);await has('#obs-danger',/TTEST/);
+  await click('[aria-label="Изменить TTEST"]');
+  assert.equal(await at('#obs-hits').inputValue(),'');await input('#obs-hits','0');
+  await click('#obs-store');
+  await click('[aria-label="Убрать TTEST"]');await click('#obs-confirm');
+  await has('#obs-list',/Лист пуст/);
+  await click('#obs-demo');await click('#obs-confirm');
+  await has('#obs-source',/SYNTHETIC/);await has('#obs-danger',/D007/);
+  await choose('#obs-group','1');await has('#obs-results',/3\/5/);await has('#obs-results',/4\/5/);
+  const obs=await download('#obs-download','observer.csv');
+  assert.equal(obs,fs.readFileSync(path.join(demo,'observer.csv'),'utf8').replace(/\r\n/g,'\n'));
+  const comparison=execFileSync('python3',['-B','tools/experiments.py','--robot',path.join(demo,'robot.csv'),
+          '--observer',path.join(temp,'observer.csv')],{encoding:'utf8',cwd:root});
+  assert.match(comparison,/BLOCKED D007/);assert.match(comparison,/\+20\.0 п\. п\./);
+  await click('#obs-blank');await has('#obs-source',/FIELD/);
+  await at('#obs-csv').setInputFiles(path.join(temp,'observer.csv'));
+  await changed('obs-source','SYNTHETIC');
+  await at('#obs-robot').setInputFiles(path.join(demo,'robot.csv'));await changed('obs-rc','Выбрано 8');
+  await at('#obs-robot').setInputFiles(path.join(demo,'robot.csv'));await shown('#obs-error');
+  await has('#obs-error',/уже есть/);await has('#obs-rc',/Выбрано 8/);
+  await at('#obs-csv').setInputFiles(asset('bad-observer.csv',obs.replace('D001','+formula'),'text/csv'));
+  await changed('obs-error','Строка 2');await has('#obs-list',/D001/);
+  await click('#obs-demo');await choose('#obs-group','1');
+  console.log('Observer sheet PASS edit, independent measurements, A/B, CSV roundtrip with Python, field/demo split');
   console.log('Log replay, 15/39/54 columns, dropout, performance, truncated and failed STOP PASS');
 
   await tab('crew');await has('#duo-reason',/COLLECT/);
@@ -357,6 +396,7 @@ exercise(async({page,temp,base,file,root})=>{
     await page.setViewportSize({width,height});
     for(const key of ['match','crew','runs','season','navigation','log','labels']) {
       await tab(key);await sheet();
+      if(key==='log') {await click('#to-practice');await shown('#obs-source');await sheet();}
       if(key==='match') {
         await click('#layers');await shown('#layer-box');await page.keyboard.press('Escape');await gone('#layer-box');
         if(width<620) {
@@ -366,7 +406,7 @@ exercise(async({page,temp,base,file,root})=>{
       }
     }
   }
-  console.log('56 layout checks PASS');
+  console.log('64 layout checks PASS');
   await page.goto(file);
   await verifyGame();await has('#connection',/Офлайн/);
   await click('#inspect-lens');await has('#dialog-body',/ID 34/);await click('#dialog-close');
@@ -387,6 +427,8 @@ exercise(async({page,temp,base,file,root})=>{
   assert.equal(await at('#duo-open').isEnabled(),true);
   const savedLesson=await download('#duo-csv','offline.csv');assert.match(savedLesson,/,CLOSED,STOP,/);
   await click('#duo-open');await shown('#log');await has('#log-info',/SIM_CREW_/);
+  await click('#to-practice');await shown('#obs-source');await click('#obs-demo');await has('#obs-danger',/D007/);
+  assert.equal(await download('#obs-download','again-observer.csv'),obs);
   console.log('Offline examples, custom import and fallback PASS');
   await page.goto(base);await verifyGame();
   await click('#close-app');await click('#dialog .primary');await changed('dialog-title','остановлен');

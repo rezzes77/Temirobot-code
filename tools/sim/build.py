@@ -50,7 +50,8 @@ def build_jar(classes, destination):
     assets = {path for path in re.findall(r'(?:src|href)="([^"]+)"', markup) if not path.startswith("#")}
     require(assets == set(names) - {"index.html"}, "sim asset mismatch "+str(assets ^ (set(names)-{"index.html"})))
     require({"examples.js", "season.js", "navigation.js", "study.js", "validity.js", "demo.js", "crew.js",
-             "crew.css", "crew-demo.js", "boot.js"} <= assets, "missing assets")
+             "crew.css", "crew-demo.js", "boot.js", "practice.js", "practice.css",
+             "observations.js"} <= assets, "missing assets")
     demonstrations(check=True)
     crew_examples(classes, check=True)
     dest = destination.resolve()
@@ -90,7 +91,8 @@ def sample_keys():
 
 def demonstrations(check):
     """Only committed sample data is embedded. Training logs are never included in releases."""
-    rows = {name: (ROOT / f"data/demo/{name}.csv").read_text(encoding="utf-8") for name in ("duo", "robot", "health")}
+    rows = {name: (ROOT / f"data/demo/{name}.csv").read_text(encoding="utf-8")
+            for name in ("duo", "robot", "health", "observer")}
     src = "// Generated from data/demo. Synthetic observations.\nwindow.TEMIROBOT_DEMO=" + \
           json.dumps(rows, ensure_ascii=True, separators=(",", ":")) + ";\n"
     if check:

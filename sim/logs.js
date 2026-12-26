@@ -312,6 +312,7 @@
     const filter=btn('Замечания',()=>{showProblems=!showProblems;eventOffset=0;eventList();},'link');filter.id='log-filter';
     $('log').append(viewIntro('Журнал робота','Откройте CSV после тренировки. Данные остаются в этой вкладке.','Recorder · 15, 39 или 54 поля'),
       group('actions',file,btn('Открыть CSV',()=>{stop();file.click();},'btn primary','folder'),
+        e('a',{href:'#practice',class:'btn outline',id:'to-practice'},icon('compare'),'Наблюдатель A/B'),
         btn('Пример Duo',()=>example('duo')),btn('Цикл и CPU',()=>example('health')),btn('Старый формат',()=>example('robot'))),
       e('p',{id:'log-error',class:'error',role:'alert',hidden:true}),
       group('fields',select,ch,e('strong',{id:'log-info',class:'note'})),

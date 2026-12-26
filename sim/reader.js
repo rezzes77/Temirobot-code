@@ -151,5 +151,5 @@
       p95:sample?.p95_ms??diagnostics[Math.ceil(diagnostics.length*.95)-1]??null,
       max:sample?.worst_ms??diagnostics.at(-1)??null};
   }
-  window.Temi.reader={parse,summary,legacy,full,health,limit,powers,phaseTime};
+  window.Temi.reader={parse,summary,legacy,full,health,limit,powers,phaseTime,split};
 })();

@@ -133,6 +133,17 @@ class Experiments(Copies):
         self.assertEqual(rows[0]["collected"], 0)
         self.assertEqual(rows[0]["released"], 1)
 
+    def test_demo_cannot_be_reclassified_as_field(self):
+        fake = self.edit(self.observer, lambda rows: [r.update(source="FIELD") for r in rows])
+        with self.assertRaisesRegex(ValueError,"FIELD"):
+            exp.join([self.robot], fake)
+        profiles = self.edit(self.robot, lambda rows: [r.update(profile="T5-duo") for r in rows])
+        self.assertEqual(len(exp.join([profiles], fake)), 8)
+        for flag in ("sim-v1", "T5-duo-synthetic", "test.Simulator"):
+            log = self.edit(self.robot, lambda rows: [r.update(profile=flag) for r in rows])
+            with self.assertRaisesRegex(ValueError,"FIELD"):
+                exp.join([log], fake)
+
     def test_weighted_denominator(self):
         rows = [{"ok": 1, "n": 1}, {"ok": 2, "n": 9}, {"ok": None, "n": 9}]
         self.assertEqual(exp.fraction(rows, "ok", "n"), (3, 10, 2))

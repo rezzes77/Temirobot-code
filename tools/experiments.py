@@ -215,6 +215,12 @@ def join(files, observer):
     result = []
     for run, last in runs.items():
         row = {**last, **notes[run]}
+        # Positive markers catch accidental reuse of a demo or simulator file.
+        # Their absence alone is not evidence of a physical test.
+        simulated = (run.upper().startswith("SIM_") or
+                     re.search(r"(?:^|[._-])(?:sim(?:ulator)?|synthetic)(?:$|[._-])", last["profile"], re.I))
+        require(not simulated or row["source"] == "SYNTHETIC",
+                f"{run}: виртуальная запись не может иметь источник FIELD")
         duration = PHASE_MS[row["phase"]]
         require(row["window_ms"] is None or 0 < row["window_ms"] <= duration,
                 f"{run}: окно наблюдения больше периода или нулевое")

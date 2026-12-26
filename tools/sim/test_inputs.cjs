@@ -7,7 +7,8 @@ const gunzip=require('node:zlib').gunzipSync;
 globalThis.window=globalThis;
 globalThis.document={documentElement:{dataset:{engine:'offline'}}};
 for(const f of ['base','examples','replay','season','study','navigation','reader','demo','marks','crew-demo','validity']) require('../../sim/'+f+'.js');
-const {reader:R,replay:Q,marks:M}=Temi;
+require('../../sim/observations.js');
+const {reader:R,replay:Q,marks:M,observers:O}=Temi;
 const root=path.resolve(__dirname,'../..');
 const read=p=>fs.readFileSync(path.join(root,p),'utf8');
 let count=0;
@@ -59,6 +60,53 @@ function lessons() {
     }
   }
   console.log('Duo offline lessons PASS',n,'steps including INIT');
+}
+function observers() {
+  const {observer,robot,health,duo}=TEMIROBOT_DEMO;
+  check(observer===read('data/demo/observer.csv').replace(/\r\n/g,'\n'));
+  check(O.header===read('data/observer.csv').trim());
+  const rows=O.parse('\ufeff'+observer.replace(/\n/g,'\r\n'));
+  check(rows.size===8 && O.encode(rows.values())===observer);
+  check(O.parse(observer.replace('D001,','"D001",')).has('D001'));
+  const logs=new Map([...R.parse(robot)].map(([k,r])=>[k,O.snapshot(r)]));
+  const result=O.evaluate(rows,logs);
+  check(result.groups.length===4 && result.unmatched.length===0);
+  check(result.details.get('D007').urgent.length===2);
+  check(result.details.get('D008').urgent.length===0 && rows.get('D008').hits===null);
+  const tele=result.groups.find(g=>g.window===120000);
+  check(tele.n===4 && tele.pairs.length===2 && tele.phase==='TELEOP');
+  const hits=tele.results[2];
+  check(hits.a===3 && hits.ad===5 && hits.b===4 && hits.bd===5 && hits.count===2 && Math.abs(hits.delta-20)<1e-6);
+  const first=rows.get('D001');
+  for(const change of [{side:'R'},{variant:'C'},{driver:'Ivan'},{pair:''},{session:'=2*3'},{battery_band:'-A'},
+    {position:'a,b'},{hive_pollen:-1},{hits:2},{pickup_attempts:'1e4'},{pickups_ok:1},{park:0},
+    {feed_attempts:0},{exits:0},{critical:2},{interventions:0.15},{leave:3},{park_ms:31000},
+    {window_ms:0},{durations_ms:'0|1'},{durations_ms:'10'},{jams:'NaN'},{run:'SIM_1',source:'FIELD'}]) {
+    rejects(()=>O.validate({...first,...change}));
+  }
+  rejects(()=>O.match({...first,source:'FIELD'},logs.get(first.run)));
+  rejects(()=>O.match({...first,window_ms:30001},logs.get(first.run)));
+  rejects(()=>O.match({...rows.get('D003'),leave:0},logs.get('D003')));
+  rejects(()=>O.evaluate(O.records([first,{...rows.get('D002'),variant:'A'}]),logs));
+  rejects(()=>O.records([first,{...rows.get('D002'),source:'FIELD'}]));
+  rejects(()=>O.records([first,first]));
+  rejects(()=>O.parse(observer.replace('run,','abc,')));
+  rejects(()=>O.parse(observer.replace('H1,','H,1,')));
+  rejects(()=>O.parse(observer.replace('H1,','"H,1,')));
+  rejects(()=>O.encode([]));
+  for(const sample of [health,duo]) {
+    const sampleRC=O.snapshot([...R.parse(sample).values()][0]);
+    check(sampleRC.stopped && sampleRC.simulated && !sampleRC.incomplete && sampleRC.released===null);
+    const input=O.records([{...rows.get('D003'),run:sampleRC.run}]);
+    const ds=O.evaluate(input,new Map([[sampleRC.run,sampleRC]])).details.get(sampleRC.run);
+    check(ds.urgent.length>0 && ds.review.length===2);
+  }
+  const noRC=O.evaluate(rows,new Map());
+  check(!noRC.groups.length && noRC.details.get('D001').review.includes('Нет RC'));
+  const unpaired=O.evaluate(O.records([first]),logs);
+  check(unpaired.unmatched.length===7 && unpaired.groups[0].results.every(r=>r.delta==null && r.count===0));
+  check(O.evaluate(O.records([{...first,exits:2}]),logs).details.get('D001').urgent.length>0);
+  console.log('Observer forms PASS 29 columns, 8 examples, RC faults, 2 matched TeleOp pairs');
 }
 function logs() {
   const {duo,robot,health}=TEMIROBOT_DEMO;
@@ -217,6 +265,6 @@ function charts() {
   for(const [i,r] of TEMIROBOT_NAV.track.entries()) check(r[0]===100*i && r.length===14 && r.every(Number.isFinite));
 }
 (async()=>{
-  compareSeason();lessons();logs();replays();await labels();charts();
+  compareSeason();lessons();observers();logs();replays();await labels();charts();
   console.log('Board input contracts PASS',count,'checks');
 })().catch(err=>{console.error(err);process.exitCode=1;});

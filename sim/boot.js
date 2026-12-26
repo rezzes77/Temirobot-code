@@ -3,6 +3,7 @@
   const { $, $$, e, btn, icon, desktop, modules, match, modal, close, notify }=window.Temi;
   for (const part of $$('[data-i]')) part.replaceWith(icon(part.dataset.i));
   const sectionNames={match:'Матч',crew:'Duo',runs:'Серии',season:'Сезон',navigation:'Навигация',log:'Журнал',labels:'Разметка'};
+  sectionNames.practice='Наблюдатель';
   let page;
   function menu(isOpen) {
     $('pages').classList.toggle('open',isOpen);
@@ -20,7 +21,7 @@
     page=id;
     for(const el of $$('.view')) el.hidden=el.id!==id;
     for(const a of $$('#pages a')) {
-      if(a.hash==='#'+id) a.setAttribute('aria-current','page');
+      if(a.hash==='#'+(id==='practice'?'log':id)) a.setAttribute('aria-current','page');
       else a.removeAttribute('aria-current');
     }
     document.title=sectionNames[id]+' · Temirobot BIOBUZZ';
@@ -56,7 +57,7 @@
           const res=await fetch('/api/stop',{method:'POST',headers:{'X-Temirobot-Stop':'yes'}});
           if (!res.ok) throw new Error();
           close(); $('close-app').hidden=true;
-          modal('Симулятор остановлен',e('p',null,'Вкладку можно закрыть. Для новых расчётов снова запустите Temirobot.'));
+          modal('Симулятор остановлен',e('p',null,'Перед закрытием вкладки скачайте нужные файлы. Для новых расчётов снова запустите Temirobot.'));
         } catch { close(); notify('Связи с локальным процессом нет.'); }
       },'btn primary','power')));
   $('help').onclick=()=>modal('Тренировка в Temirobot',
@@ -71,7 +72,7 @@
     e('p',null,'Нажмите на счёт для разбора очков и раскладки 56 мячей. Нажмите на изображение камеры для просмотра координат. Выберите событие для перехода к нему на поле. «Сохранить» выгружает весь повтор в JSON.'),
     e('h3',null,'Данные с тренировки'),
     e('p',null,'В Duo разбирайте нажатия обоих водителей по шагам. Запуск через Java позволяет продолжить урок с любого шага, отключить виртуальный датчик и открыть журнал модели.'),
-    e('p',null,'«Журнал» открывает CSV с контроллера, «Разметка» готовит метки для снимков. Файлы читаются в браузере. Перед закрытием страницы сохраните разметку.'),
+    e('p',null,'«Журнал» открывает CSV с контроллера. Там же «Наблюдатель A/B» позволяет отдельно отметить измеренные результаты. «Разметка» готовит метки для снимков. Файлы читаются в браузере. Скачайте свои записи перед закрытием страницы.'),
     btn('Выбрать повтор',()=>{close(); if(page!=='match') { location.hash='match'; window.setTimeout(match.showLibrary,100); } else match.showLibrary();},'btn primary','library'));
   window.addEventListener('hashchange',visit);
   visit();
