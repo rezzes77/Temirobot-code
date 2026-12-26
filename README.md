@@ -45,6 +45,7 @@
 |---|---|
 | Открыть в Android Studio | **[android](android/)** с модулями TeamCode и FtcRobotController. Код команды в [пакете Java](android/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/) |
 | Внести правку и проверить сборку | [Руководство программиста](docs/PROGRAMMER.md), [архитектура](docs/ARCHITECTURE.md), [настройка оборудования](docs/PROFILE.md) |
+| Сверить проверки и полевые допуски | [Отчёт испытаний](docs/TEST_REPORT.md), [известные ограничения](docs/LIMITATIONS.md), [проверка с наставником](docs/MENTOR.md) |
 | Подготовить камеру | [SnapScript для POLLEN и NECTAR](limelight/biobuzz.py), [параметры слотов](limelight/next-config.json), [инструкция по веб-панели](docs/LIMELIGHT_NEXT.md), [разметка](sim/index.html#labels) |
 | Проверить результаты зрения | [Числовой журнал](docs/CAMERA_LOG.md), [положение камеры относительно робота](docs/CAMERA_MOUNT.md), [сравнение детекторов](docs/VISION_BENCH.md), [задержка и положение мяча](docs/FLOOR.md), [предыдущий скрипт BB9.5](limelight/black_balls_9.py) |
 | Провести опыт с наблюдателем | [Бланк](sim/index.html#practice), [протокол сравнения](docs/EXPERIMENTS.md), [просмотр CSV](sim/index.html#log), [диагностика](docs/TELEMETRY.md) |
