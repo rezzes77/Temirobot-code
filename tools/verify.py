@@ -122,11 +122,13 @@ def sdk(out):
         run("java","-ea","-cp",str(out)+os.pathsep+cp,"tests.sdk.HubContract")
         run("java","-ea","-cp",str(out)+os.pathsep+cp,
             "com.qualcomm.hardware.limelightvision.SeasonPacketTest")
+        run("java","-ea","-cp",str(out)+os.pathsep+cp,
+            "org.firstinspires.ftc.teamcode.camera.VisionJournalTest")
     print("TeamCode files",len(main),"SDK test classes",len(tests))
     run("java","-ea","-cp",str(out)+os.pathsep+cp,"org.junit.runner.JUnitCore",
         "org.firstinspires.ftc.teamcode.SdkContractTest","org.firstinspires.ftc.teamcode.camera.TagAdapterTest")
     # Compile the OpModes and API contracts above against unmodified FTC and Android classes.
-    # Only this extra host process replaces the radio status and a native CPU-counter call.
+    # Only this host process replaces the USB device, radio status and native CPU counter.
     host=out/"host"
     host.mkdir()
     actual=str(out)+os.pathsep+cp
@@ -221,7 +223,8 @@ def apk_info():
             if f"Lorg/firstinspires/ftc/teamcode/opmode/{name};".encode() not in dex:
                 raise ValueError("Missing "+name)
         for name in ["Ltests/Fixture;","Ltests/Rig;","Ltests/IntegratedMatch;","Ltests/sim/","Lcom/sun/net/httpserver/",
-                     "TEMIROBOT_MOCK_RADIO_OUTSIDE_APK","Ltests/sdk/","Lcom/qualcomm/robotcore/eventloop/opmode/LifecycleFlags;",
+                     "TEMIROBOT_MOCK_RADIO_OUTSIDE_APK","TEMIROBOT_MOCK_CAMERA_OUTSIDE_APK",
+                     "Ltests/sdk/","Lcom/qualcomm/robotcore/eventloop/opmode/LifecycleFlags;",
                      "Lorg/firstinspires/myamircode/teamcode/MyAmirAuto;"]:
             if name.encode() in dex:
                 raise ValueError("Unexpected "+name)
@@ -311,7 +314,7 @@ def main():
                 for row in body.splitlines():
                     if row.startswith(("Replay PASS","Soak PASS","Mac worst","CoreTest PASS","NamedDriveTest PASS","ManualTest PASS","MatchTest PASS","OK (","IntegratedMatch PASS","Integrated trace","Integrated viewer",
                             "MechanismsTest PASS","VisionTest PASS","VisionFlowTest PASS","HubContract PASS",
-                            "LimelightBallsTest PASS","LLPacketTest PASS","SeasonPacketTest PASS",
+                            "LimelightBallsTest PASS","LLPacketTest PASS","SeasonPacketTest PASS","VisionJournalTest PASS",
                             "Season stream","BlueCarpet PASS","Carpet stream","SeasonVision PASS","TagBench PASS","Tag pixels","SeasonVisionTest PASS","StreamMetricsTest PASS","FieldEval PASS",
                             "DuoTest PASS","DuoRehearsalTest PASS","BoundaryTest PASS","CrewLabTest PASS","RecorderTest","InventoryProofTest","NavigationTest","NavigationBench",
                             "DurationLog PASS","Durability PASS","DiagnosticsTest PASS","us=n/","wall_s=","WheelAgreementTest","StrategyTest","FieldTest","MatchSuite",

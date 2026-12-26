@@ -57,6 +57,7 @@ public final class LimelightManager implements AutoCloseable {
     private Cluster[] clusters;
     private Member[] members;
     private long captured=-1;
+    private double captureMs, processingMs, parseMs;
     private int actualSlot=-1;
 
     public static LimelightManager sdk(Limelight3A camera,LimelightConfig cfg,Mode mode) {
@@ -177,6 +178,7 @@ public final class LimelightManager implements AutoCloseable {
             }
             captured=at;
             lastAccepted=now;
+            captureMs=cl; processingMs=tl; parseMs=parse;
             metrics.accept(now,age,cl+tl,parse);
             state=State.FRESH;
             return state;
@@ -241,6 +243,12 @@ public final class LimelightManager implements AutoCloseable {
     public String note() { return note; }
     public boolean stopFailed() { return closed && note.equals("STOP_FAILED"); }
     public int actualSlot() { return actualSlot; }
+    double captureLatency(long now) { return recent(now) ? captureMs : Double.NaN; }
+    double processingLatency(long now) { return recent(now) ? processingMs : Double.NaN; }
+    double parseLatency(long now) { return recent(now) ? parseMs : Double.NaN; }
+    boolean freshAt(long now) { return recent(now) && state==State.FRESH && lastAccepted==now; }
+    int pollHz() { return config.pollHz; }
+    int maxAgeMs() { return config.maxAgeMs; }
     public int expectedSlot() { return gate.slot; }
     public long age(long now) { return recent(now) ? now-captured : -1; }
     public int freshFrames() { return metrics.frames(); }

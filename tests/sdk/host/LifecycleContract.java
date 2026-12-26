@@ -1,6 +1,7 @@
 package tests.sdk;
 
 import android.content.ContextWrapper;
+import com.qualcomm.hardware.limelightvision.Limelight3A;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LifecycleFlags;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
@@ -27,7 +28,8 @@ import tests.sdk.HubContract.Wire;
 
 /**
  * Real, precompiled TeamCode and FTC 12 LinearOpMode/Gamepad. Android process counter
- * and network indicator are test doubles on this JVM only. No live hardware or SDK services.
+ * and network indicator are test doubles on this JVM only. The optional camera stand-in
+ * emits SDK-parsed samples. No live hardware or SDK services.
  */
 public final class LifecycleContract {
     private static int checks,executions,journals;
@@ -40,7 +42,7 @@ public final class LifecycleContract {
         BallCheck.class,ColorCheck.class,TagCheck.class,AutoCheck.class,DuoCheck.class,DryRun.class,
         Driver.class,MatchAuto.class,PracticeDrive.class,PracticeManual.class,PracticeDuo.class);
     private enum Trial { CANCEL_INIT, IDLE, STOP_DURING_WRITE, LOST_RADIO, LOST_PAD, VETO, FAIL_WRITE,
-        MISSING_CAMERA, LATE_INIT, ZERO_FAILED, REHEARSAL }
+        MISSING_CAMERA, LATE_INIT, ZERO_FAILED, REHEARSAL, VIEW, TRACE, STOP_CAMERA_FAILURE }
     private static final class Storage extends ContextWrapper {
         final File folder;
         Storage(File folder) { super(null); this.folder=folder; }
@@ -56,6 +58,7 @@ public final class LifecycleContract {
         final NetworkConnectionHandler radio=NetworkConnectionHandler.getInstance();
         final Path folder;
         final Bench bench;
+        final Limelight3A simulatedCamera;
         final StringBuilder screen=new StringBuilder();
         int init,active,powered;
         boolean interrupted;
@@ -72,6 +75,10 @@ public final class LifecycleContract {
             one.setGamepadId(1); two.setGamepadId(2);
             radio.simulateConnection(true);
             bench=new Bench(true,new Storage(folder.toFile()));
+            if (trial==Trial.VIEW || trial==Trial.TRACE || trial==Trial.STOP_CAMERA_FAILURE) {
+                simulatedCamera=new Limelight3A(type==TagCheck.class,trial==Trial.STOP_CAMERA_FAILURE);
+                bench.devices.put("limelight",simulatedCamera);
+            } else simulatedCamera=null;
             for (Wire wire:bench.wires.values()) wire.onPower=()->power(wire);
             mode.gamepad1=one; mode.gamepad2=two; mode.hardwareMap=bench;
             if (mode instanceof DuoCheck) mode.hardwareMap=null; // zero lookups, even in INIT
@@ -159,6 +166,34 @@ public final class LifecycleContract {
         }
         private void during() {
             check(++active<=10,"missing stop "+name+" "+last);
+            if (simulatedCamera!=null) {
+                check(bench.writes()==0 && last.contains("READ ONLY"),"passive trace "+last);
+                if (active==1) {
+                    check(simulatedCamera.starts==0,"automatic camera start");
+                    one.a=one.x=true;
+                } else if (active==2) {
+                    check(simulatedCamera.starts==0,"A + X ambiguous");
+                    one.a=one.x=false;
+                } else if (active==3) {
+                    one.a=trial==Trial.VIEW; one.x=!one.a;
+                } else if (active==4) {
+                    check(simulatedCamera.starts==1 && simulatedCamera.reads>2,"manual camera "+last);
+                    check(last.contains(name.equals("TagCheck")?"RELATIVE_ONLY":"P / R / B"),last);
+                    check(last.contains(" REC lost 0")==one.x,last);
+                    one.a=one.x=false;
+                    one.b=true;
+                } else if (active==5) {
+                    check(simulatedCamera.stops==1 && !simulatedCamera.isRunning(),"B failed");
+                    one.b=false;
+                } else if (active==6 && trial==Trial.STOP_CAMERA_FAILURE) {
+                    check(last.contains("STOP_FAILED"),last);
+                    one.a=true;
+                } else {
+                    check(simulatedCamera.starts==1 && simulatedCamera.stops==1,"reopen after error");
+                    LifecycleFlags.stop(mode);
+                }
+                return;
+            }
             if (trial==Trial.REHEARSAL) {
                 check(last.contains("SIM ONLY") && bench.writes()==0,"diagnostic barrier "+last);
                 if (active==1) { check(last.contains("BOTH_PRESS_A"),last); one.a=two.a=true; }
@@ -228,10 +263,21 @@ public final class LifecycleContract {
                 check(reason.contains("STALE_OR_STOP"),"no interlock "+reason);
             boolean logged=trial!=Trial.CANCEL_INIT && (mode instanceof MatchAuto || mode instanceof Driver
                     || (duo && trial!=Trial.IDLE));
-            if (logged) verifyLog();
+            if (simulatedCamera!=null && trial!=Trial.VIEW) verifyCameraLog();
+            else if (logged) verifyLog();
             else check(!Files.exists(folder),"unexpected recorder "+name);
             radio.simulateConnection(false);
             executions++;
+        }
+        private void verifyCameraLog() throws Exception {
+            File[] files=folder.resolve("temirobot/vision").toFile().listFiles();
+            check(files!=null && files.length==1 && files[0].getName().endsWith(".jsonl"),"one log only");
+            List<String> lines=Files.readAllLines(files[0].toPath(),StandardCharsets.UTF_8);
+            check(lines.size()>=4 && lines.get(0).contains(name.equals("TagCheck")?"APRILTAG":"COLORS"),"typed trace");
+            String end=lines.get(lines.size()-1);
+            check(end.contains("\"END\"") && end.contains("\"lost\":0") &&
+                end.contains(trial==Trial.STOP_CAMERA_FAILURE?"STOP_FAILED":"\"OFF\""),end);
+            check(lines.stream().anyMatch(line->line.contains(name.equals("TagCheck")?"clusters":"POLLEN")),"no targets");
         }
         private void verifyLog() throws Exception {
             long until=System.nanoTime()+3_000_000_000L;
@@ -264,6 +310,10 @@ public final class LifecycleContract {
             for (Trial trial:new Trial[]{Trial.CANCEL_INIT,Trial.IDLE}) new Script(mode,trial,root).execute();
         }
         new Script(DuoCheck.class,Trial.REHEARSAL,root).execute();
+        for (Trial trial:new Trial[]{Trial.VIEW,Trial.TRACE,Trial.STOP_CAMERA_FAILURE}) {
+            new Script(ColorCheck.class,trial,root).execute();
+            new Script(TagCheck.class,trial,root).execute();
+        }
         for (Trial trial:new Trial[]{Trial.STOP_DURING_WRITE,Trial.LOST_RADIO,Trial.FAIL_WRITE,Trial.LATE_INIT}) {
             new Script(PracticeDrive.class,trial,root).execute();
             new Script(PracticeManual.class,trial,root).execute();
