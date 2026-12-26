@@ -1,0 +1,39 @@
+#eye-run { color:var(--teal); font-size:15px; overflow-wrap:anywhere }
+#optics .actions .link { display:inline-flex; align-items:center; gap:6px }
+.eye-source label { display:flex; align-items:center; gap:8px; color:var(--sub); font-size:14px; max-width:100% }
+.eye-source select { margin:0; min-width:0 }
+.eye-grid { align-items:start; grid-template-columns:minmax(0,1.55fr) minmax(330px,1fr) }
+.eye-top { padding:16px 20px 0; font-weight:600 }
+.eye-top span { font-weight:480; font-size:14px; color:#c2d7da }
+#eye-view,#eye-plot { display:block; width:100%; height:clamp(258px,28vw,382px) }
+#eye-plot { height:140px; cursor:crosshair }
+.eye-grid .log-scene { min-width:0 }
+.eye-scrub { display:flex; align-items:center; min-width:0 }
+.eye-scrub output { min-width:68px; font-size:13px; text-align:center; font-variant-numeric:tabular-nums }
+.eye-scrub select { width:76px; margin:0; padding:6px; color:white; appearance:auto; background:#254249; border-color:#577477; min-height:33px; color-scheme:dark }
+.eye-scrub input { flex:1; width:0; min-width:55px; accent-color:var(--gold); cursor:pointer }
+.eye-scrub button { width:36px; height:36px; flex:none }
+.eye-good { color:var(--teal) }
+.eye-bad { color:var(--danger) }
+#eye-sample dd { overflow-wrap:anywhere }
+#eye-details .table-scroll + .table-scroll { border-top:1px solid var(--line) }
+#eye-details .table { font-size:13px }
+@media (max-width:900px) {
+  .eye-grid { grid-template-columns:minmax(0,1fr) }
+  .eye-grid>.stack { display:contents }
+  .eye-grid .log-scene { order:-3 }
+  .eye-grid>.stack>.note { order:-2 }
+  #eye-sample { order:-1 }
+  #eye-view { height:clamp(220px,51vw,380px) }
+}
+@media (max-width:560px) {
+  .eye-source label { justify-content:space-between; width:100% }
+  .eye-scrub { flex-wrap:wrap; padding:12px; gap:4px }
+  .eye-scrub input[type=range] { flex:1 0 100%; height:24px; order:-1; margin:0 }
+  .eye-top { padding:12px 12px 0; font-size:14px; gap:6px }
+  .eye-top span { font-size:12px }
+  .eye-scrub output { min-width:0; flex:1; font-size:12px }
+  .eye-scrub select { width:66px; font-size:13px }
+  .eye-scrub button { width:32px; height:32px }
+  #eye-run { line-height:1.6 }
+}

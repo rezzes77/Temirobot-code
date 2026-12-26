@@ -213,7 +213,7 @@
   #log-legend { gap:7px 12px }
   #log .actions .primary { width:100% }
   #log .actions .outline { flex:1; font-size:13px; padding-inline:7px }
-  #log .actions #to-practice { flex:1 0 100% }
+  #log .actions #to-practice,#log .actions #to-optics { flex:1 0 100% }
 }
 
 /* Local image review */

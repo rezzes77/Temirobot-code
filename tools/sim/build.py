@@ -51,7 +51,7 @@ def build_jar(classes, destination):
     require(assets == set(names) - {"index.html"}, "sim asset mismatch "+str(assets ^ (set(names)-{"index.html"})))
     require({"examples.js", "season.js", "navigation.js", "study.js", "validity.js", "demo.js", "crew.js",
              "crew.css", "crew-demo.js", "boot.js", "practice.js", "practice.css",
-             "observations.js"} <= assets, "missing assets")
+             "observations.js","trace.js","optics.js","optics.css"} <= assets, "missing assets")
     demonstrations(check=True)
     crew_examples(classes, check=True)
     dest = destination.resolve()
@@ -93,6 +93,10 @@ def demonstrations(check):
     """Only committed sample data is embedded. Training logs are never included in releases."""
     rows = {name: (ROOT / f"data/demo/{name}.csv").read_text(encoding="utf-8")
             for name in ("duo", "robot", "health", "observer")}
+    for kind in ("color", "tag"):
+        trace = (ROOT / f"data/demo/{kind}-trace.jsonl").read_text(encoding="ascii")
+        require(json.loads(trace.splitlines()[0])["source"] == "SYNTHETIC", "no physical camera data")
+        rows[kind+"Trace"] = trace
     src = "// Generated from data/demo. Synthetic observations.\nwindow.TEMIROBOT_DEMO=" + \
           json.dumps(rows, ensure_ascii=True, separators=(",", ":")) + ";\n"
     if check:

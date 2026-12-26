@@ -10,7 +10,7 @@ import org.firstinspires.ftc.teamcode.vision.AprilTagLocalization.Cluster;
 import org.firstinspires.ftc.teamcode.vision.AprilTagLocalization.Member;
 import org.firstinspires.ftc.teamcode.vision.ColorDetections;
 
-/** No motor/session access. Read only the selected slot after explicit A. */
+/** No motor/session access. A reads the selected slot, X reads it and logs observations. */
 abstract class LimelightCheck extends DiagnosticMode {
     private final Mode mode;
     private LimelightManager stream;

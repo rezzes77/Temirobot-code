@@ -8,6 +8,7 @@ globalThis.window=globalThis;
 globalThis.document={documentElement:{dataset:{engine:'offline'}}};
 for(const f of ['base','examples','replay','season','study','navigation','reader','demo','marks','crew-demo','validity']) require('../../sim/'+f+'.js');
 require('../../sim/observations.js');
+require('../../sim/trace.js');
 const {reader:R,replay:Q,marks:M,observers:O}=Temi;
 const root=path.resolve(__dirname,'../..');
 const read=p=>fs.readFileSync(path.join(root,p),'utf8');
@@ -108,6 +109,106 @@ function observers() {
   check(O.evaluate(O.records([{...first,exits:2}]),logs).details.get('D001').urgent.length>0);
   console.log('Observer forms PASS 29 columns, 8 examples, RC faults, 2 matched TeleOp pairs');
 }
+function traces() {
+  const T=Temi.trace;
+  const array=data=>data.trim().split(/\r?\n/).map(l=>JSON.parse(l));
+  const encode=data=>data.map(obj=>JSON.stringify(obj)).join('\r\n')+'\r\n';
+  const log=key=>array(TEMIROBOT_DEMO[key+'Trace']);
+  const test=(key,fn)=>{const rows=log(key);fn(rows);rejects(()=>T.parse(encode(rows)));};
+  const getCsv=trace=>{
+    const [head,...data]=T.csv(trace).trimEnd().split('\r\n');
+    const fields=head.split(',');
+    check(fields.length===new Set(fields).size);
+    return data.map(row=>{
+      const cells=row.split(',');
+      check(fields.length===cells.length);
+      check(cells.every(cell=>cell===''||Number.isFinite(Number(cell))||/^[a-zA-Z0-9_]+$/.test(cell)));
+      return Object.fromEntries(fields.map((k,i)=>[k,cells[i]]));
+    });
+  };
+  for(const key of ['color','tag']) {
+    const sample=read('data/demo/'+key+'-trace.jsonl');
+    check(TEMIROBOT_DEMO[key+'Trace']===sample);
+    const p=T.parse(sample), color=key==='color';
+    check(p.frames.length===(color?35:37) && p.rows.length===47 && p.rate===(color?13.6:14.4));
+    check(p.h.source==='SYNTHETIC' && p.warnings.length===0 && p.end.stats[4]===550);
+    check(p.rows[p.selected].time && p.end.type==='END' && !p.end.time);
+    const csv=getCsv(p);
+    check(csv.at(-1).event==='END' && csv.at(-1).item==='');
+    for(const [i,r] of p.rows.entries()) {
+      const subset=csv.filter(v=>+v.ms===r.ms && v.event===r.type);
+      check(subset.length===Math.max(1,r.targets?.length??((r.tags?.length||0)+(r.clusters?.length||0))));
+      check(subset.every(v=>v.status===r.status && +v.accepted===r.stats[0] && +v.lost===r.lost));
+      if(!r.time) {
+        check(subset.every(v=>v.item==='' && !v.seq && !v.age_ms && !v.u && !v.right_cm && !v.x_px));
+        continue;
+      }
+      check(T.holdUntil(p,i)<=r.ms-r.time[0]+p.h.ttl && T.holdUntil(p,i)<=p.rows[i+1].ms);
+      for(const [j,t] of (r.targets||[]).entries()) {
+        const v=subset[j],w=r.colors[1],h=r.colors[2];
+        check(v.item===t[0] && +v.index===j+1 && +v.total===r.colors[4] && +v.seq===r.colors[0]);
+        check(+v.u===t[1] && +v.v===t[2] && +v.diameter_width===t[3] && +v.q===t[4]);
+        check(w?(+v.x_px===w*t[1]-.5 && +v.y_px===h*t[2]-.5 && +v.diameter_px===w*t[3]):!v.x_px && !v.y_px && !v.diameter_px);
+        check(t[5]!=null?(+v.left_deg===t[5] && +v.up_deg===t[6]):!v.left_deg && !v.up_deg);
+      }
+      for(const [j,t] of (r.tags||[]).entries()) {
+        const v=subset[j];
+        check(v.item==='TAG' && +v.index===t[0] && v.x_px===String(t[1]??'') && v.y_px===String(t[2]??''));
+        check(+v.cross_x_px===t[3] && +v.cross_y_px===t[4] && +v.area_pct===t[5]);
+        check(t[8]>0?(+v.right_cm===t[6] && +v.down_cm===t[7] && +v.forward_cm===t[8]):!v.right_cm && !v.down_cm && !v.forward_cm);
+      }
+      for(const [j,t] of (r.clusters||[]).entries()) {
+        const v=subset[j+r.tags.length];
+        check(v.item==='CLUSTER' && +v.index===t[0] && v.state===t[2] && +v.mask===t[1]);
+        check(v.right_cm===String(t[3]??'') && v.down_cm===String(t[4]??'') && v.forward_cm===String(t[5]??''));
+        check(v.roll_deg===String(t[6]??'') && v.residual_cm===String(t[7]??'') && +v.q===t[8]);
+      }
+    }
+    const rows=log(key);
+    check(T.parse(encode(rows.slice(0,-1))).warnings.some(s=>s.includes('END')));
+    check(T.parse(encode(rows.slice(0,2))).warnings.length===2);
+    const short=rows.at(-1);
+    short.lost=4;short.full=short.error=true;short.status='STOP_FAILED';
+    check(T.parse(encode(rows)).warnings.length===4 && T.parse(encode(rows)).rate===null);
+    for(const mutate of [
+      x=>x[0].version++, x=>x[0].mode='UNKNOWN',x=>x[0].slot=0,x=>x[0].slot=9,x=>x[0].run='=1',
+      x=>x[0].source='FIELD',x=>x[0].ttl=401,x=>x[0].hz=4,x=>x[0].extra='bad',x=>x.pop() && x.reverse(),
+      x=>x.push(x.at(-1)),x=>x[2].ms=1,x=>x[2].actual++,x=>x[2].status='=1',x=>x[2].time[0]=180,
+      x=>x[2].time[2]=19e4,x=>x[2].time.pop(),x=>x[2].time[1]=-1,x=>x[2].stats[5]--,x=>x[2].stats[0]++,
+      x=>x[3].stats[4]--,x=>x[2].stats[7]++,x=>x.at(-1).stats[8]++,x=>x.at(-1).full=true,
+      x=>x[1].lost=2,x=>x[2].evidence=!x[2].evidence,x=>x[3].valid=false,x=>x[1].type='ACTUATE'
+    ]) test(key,mutate);
+  }
+  for(const mutate of [
+    r=>r.colors[0]=1.5,r=>r.colors[3]=2,r=>r.colors[4]++,r=>r.colors[5]++,r=>r.targets.pop(),
+    r=>r.targets[0][1]=0,r=>r.targets[0][2]=.999999,r=>r.targets[0][0]='BLUE_NECTAR',
+    r=>r.targets[0][4]=.49,r=>r.targets[0][3]=0,r=>r.targets[1][5]=null,r=>r.status='TOP_4_ONLY',
+    r=>r.targets[0].splice(1,2,...r.targets[1].slice(1,3))
+  ]) test('color',rows=>mutate(rows[2]));
+  for(const mutate of [
+    r=>r.tags[0][0]=29,r=>r.tags[0][0]=46,r=>r.tags[0][0]=31,r=>r.tags[0][8]=-1,r=>r.tags[0][1]=null,
+    r=>r.tags[0][5]=0,r=>r.tags[0].splice(6,3,0,0,0),r=>r.clusters.pop(),r=>r.clusters[0][1]=2,
+    r=>r.clusters[0][2]='ARMED',r=>r.clusters[0][2]='SINGLE',r=>r.clusters[0][8]=.255,
+    r=>r.clusters[0][4]=null,r=>r.clusters[0][6]=200
+  ]) test('tag',rows=>mutate(rows[2]));
+  for(const data of ['',true,'💡','\n','null',' '.repeat(T.maxBytes+1),'{"x":1}\n{}\n','{}\r\n'.repeat(16002)])
+    rejects(()=>T.parse(data));
+  const [header,warm,frame]=log('color');
+  const resumed={...warm,ms:400,stats:[1,0,0,1,300,21,21,16,2]};
+  const pause=T.parse(encode([header,warm,frame,resumed]));
+  check(T.holdUntil(pause,1)===259 && pause.end.stats[3]===1 && pause.end.stats[2]===0);
+  const long=[header,warm];
+  for(let i=0;i<6000;i++) {
+    const ms=100+20*i,stats=[i+1,0,0,0,i>0?20:0,21,21,16,2];
+    long.push({...frame,ms,stats,colors:[i+2,...frame.colors.slice(1)]});
+  }
+  header.hz=50;
+  long.push({...log('color').at(-1),ms:120100,stats:long.at(-1).stats});
+  const run=T.parse(encode(long));
+  check(run.rate===50 && run.frames.length===6000 && run.end.stats[4]===20 && run.warnings.length===0);
+  check(T.csv(run).trim().split('\r\n').length===18003);
+}
+
 function logs() {
   const {duo,robot,health}=TEMIROBOT_DEMO;
   check(health===read('data/demo/health.csv').replace(/\r\n/g,'\n'));
@@ -265,6 +366,6 @@ function charts() {
   for(const [i,r] of TEMIROBOT_NAV.track.entries()) check(r[0]===100*i && r.length===14 && r.every(Number.isFinite));
 }
 (async()=>{
-  compareSeason();lessons();observers();logs();replays();await labels();charts();
+  compareSeason();lessons();observers();logs();traces();replays();await labels();charts();
   console.log('Board input contracts PASS',count,'checks');
 })().catch(err=>{console.error(err);process.exitCode=1;});

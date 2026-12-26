@@ -226,6 +226,36 @@ exercise(async({page,temp,base,file,root})=>{
   await click('#log-filter');await at('#log-events button').last().click();
   await has('#log-sample',/DEADLINE_OR_GAP/);
 
+  await click('#to-optics'); await shown('#eye-view');
+  await has('#eye-run',/SIM_COLORS/); await has('#eye-summary',/13,6/);
+  await has('#eye-details',/POLLEN/);await has('#eye-details',/BLUE_NECTAR/);
+  await click('#eye-next');await click('#eye-next');
+  await has('#eye-details',/В коротком пакете/);
+  await selectRange('#eye-line',11);await has('#eye-sample',/USB/);
+  assert.doesNotMatch(await text('#eye-details'),/POLLEN|NECTAR/);
+  await choose('#eye-filter','frames');
+  await selectRange('#eye-line',7);await choose('#eye-speed','0.25');
+  await click('#eye-play');await changed('eye-sample','GAP');
+  assert.doesNotMatch(await text('#eye-details'),/POLLEN|NECTAR/);
+  await click('#eye-play');await has('#eye-sample',/Пауза/);
+  await click('#eye-next');await has('#eye-details',/POLLEN/);
+  await choose('#eye-filter','warnings');await has('#eye-sample',/COLOR_PACKET|SLOT|BLUE_UNCERTAIN|SDK_V0_PREVIEW|TOP_4_ONLY|8_VALUES_PREVIEW/);
+  const saved=await download('#eye-export','observations.csv');
+  assert.ok(saved.includes('RED_NECTAR') && saved.includes('USB') && saved.includes('FROZEN'));
+  await click('#eye-tags');await has('#eye-details',/Стабильно/);
+  await choose('#eye-filter','useful');await has('#eye-run',/SIM_APRILTAG/);
+  const tags=await download('#eye-export','poses.csv');
+  assert.ok(tags.includes('CLUSTER,30,STABLE') && tags.includes('TAG,31'));
+  await at('#eye-file').setInputFiles(asset('bad.jsonl','{}\nINVALID'));
+  await shown('#eye-error');await has('#eye-details',/Стабильно/);
+  await at('#eye-file').setInputFiles(path.join(demo,'color-trace.jsonl'));
+  await gone('#eye-error');await has('#eye-run',/SIM_COLORS/);
+  await choose('#eye-speed','4');await click('#eye-play');await changed('eye-sample','OFF');
+  assert.doesNotMatch(await text('#eye-details'),/POLLEN|NECTAR/);
+  await click('#eye-plot');await click('#eye-tags');
+  await click('#optics .actions a');await shown('#to-practice');
+  console.log('Limelight JSONL PASS arrival gaps, filters, tags, CSV, rejected import and END');
+
   await click('#to-practice');await shown('#obs-run');
   await has('#obs-source',/FIELD/);
   await at('#obs-robot').setInputFiles(path.join(demo,'duo.csv'));
@@ -396,7 +426,10 @@ exercise(async({page,temp,base,file,root})=>{
     await page.setViewportSize({width,height});
     for(const key of ['match','crew','runs','season','navigation','log','labels']) {
       await tab(key);await sheet();
-      if(key==='log') {await click('#to-practice');await shown('#obs-source');await sheet();}
+      if(key==='log') {
+        await click('#to-optics');await shown('#eye-view');await sheet();await click('#optics .actions a');
+        await click('#to-practice');await shown('#obs-source');await sheet();
+      }
       if(key==='match') {
         await click('#layers');await shown('#layer-box');await page.keyboard.press('Escape');await gone('#layer-box');
         if(width<620) {
@@ -406,11 +439,13 @@ exercise(async({page,temp,base,file,root})=>{
       }
     }
   }
-  console.log('64 layout checks PASS');
+  console.log('72 layout checks PASS');
   await page.goto(file);
   await verifyGame();await has('#connection',/Офлайн/);
   await click('#inspect-lens');await has('#dialog-body',/ID 34/);await click('#dialog-close');
   await gone('#settings');await shown('#offline');
+  await tab('log');await click('#to-optics');await has('#eye-run',/SIM_COLORS/);
+  await click('#eye-tags');await has('#eye-details',/Стабильно/);await tab('match');
   await choose('#sample-case','9');await verifyGame();
   await selectRange('#timeline',2000);await has('#frame-mode',/просрочен/);
   const preset=JSON.parse(await download('#save-json','static.json'));assert.equal(preset.fault,'STALE');
