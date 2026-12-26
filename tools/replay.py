@@ -18,6 +18,11 @@ def timeline(path, selected=None):
             extra=(f' запросы {r["pickup_requests"]}/{r["feed_requests"]} камера {r["cam"]}'
                    f' в кадре {r["seen"] or "?"} метки {r["tags"] or "?"} пропуски {r["dropped"]}'
                    f' ошибки сброса {r["zero_failures"]}')
+        if r.get("loops"):
+            extra+=(f' тактов {r["loops"]} p95/max {r["p95_ms"]}/{r["worst_ms"]} мс'
+                    f' пауз {r["gaps"]} работа p95 {r["p95_work_us"]} мкс'
+                    f' CPU {r["cpu_pct"] or "?"}% память Java {r["heap_kib"] or "?"} КиБ'
+                    f' новых кадров {r["new_frames"] or "?"} разрывов {r["interruptions"] or "?"}')
         state=(r["state"],r["reason"],*fields,extra)
         if last.get(key)==state:
             continue

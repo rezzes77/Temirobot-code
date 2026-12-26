@@ -17,6 +17,7 @@ public final class Recorder implements AutoCloseable {
         +"armed,zero_failures,dropped";
     public interface Destination { Writer open() throws IOException; }
     private final ArrayBlockingQueue<String> pending;
+    private final Diagnostics stats;
     private final Thread worker;
     private volatile boolean finished,failed;
     private volatile String terminal;
@@ -27,22 +28,31 @@ public final class Recorder implements AutoCloseable {
     private long at=-1;
 
     public Recorder(int limit, Destination target) {
+        this(limit,target,null);
+    }
+    public Recorder(int limit, Destination target,Diagnostics stats) {
+        this.stats=stats;
         pending=new ArrayBlockingQueue<>(limit);
         worker=new Thread(() -> write(target),"Temirobot-log");
         worker.setDaemon(true);
         worker.start();
     }
     public static Recorder start(File folder, String run) {
+        return start(folder,run,null);
+    }
+    public static Recorder start(File folder, String run,Diagnostics stats) {
         return new Recorder(256,()-> {
             if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException("log directory");
             File file=new File(folder,run+".csv");
             if (!file.createNewFile()) throw new IOException("run exists");
             return new OutputStreamWriter(new FileOutputStream(file),StandardCharsets.UTF_8);
-        });
+        },stats);
     }
     private void write(Destination target) {
         try (BufferedWriter w=new BufferedWriter(target.open())) {
-            w.write(HEADER); w.newLine();
+            w.write(HEADER);
+            if (stats!=null) w.write(Diagnostics.COLUMNS);
+            w.newLine();
             int remaining=20;
             while (!finished || !pending.isEmpty()) {
                 String line=pending.poll(50,TimeUnit.MILLISECONDS);
@@ -86,7 +96,7 @@ public final class Recorder implements AutoCloseable {
         if (camera==null) camera="UNKNOWN";
         boolean quiet=c.quiet();
         // Compare actual fields before building a single string. The high-rate path allocates no CSV row.
-        if (!end && at>=0 && (ms<=at || (ms-at<100 && !c.halt && lastState.equals(c.state)
+        if (!end && at>=0 && (ms<=at || (ms-at<100 && !c.halt && (stats==null || !stats.pending()) && lastState.equals(c.state)
                 && lastWhy.equals(why) && lastMechanism.equals(m.state) && lastInventory.equals(m.source)
                 && lastCollected==m.collected && lastReleased==m.released && lastAttempts==m.attempts
                 && lastFeeds==m.feedAttempts && lastQuiet==quiet && lastArmed==c.authorized
@@ -131,6 +141,7 @@ public final class Recorder implements AutoCloseable {
         csv.append(',').append(measured(c.demand(Role.LEFT))).append(',').append(measured(c.demand(Role.RIGHT)));
         csv.append(',').append(c.spinning() ? "power" : c.mech.leftTps!=0 ? "tps" : "off");
         csv.append(',').append(c.authorized?1:0).append(',').append(zeroFailures).append(',').append(dropped);
+        if (stats!=null) csv.append(stats.consume());
         if (end) terminal=csv.toString();
         else offer(csv.toString());
     }

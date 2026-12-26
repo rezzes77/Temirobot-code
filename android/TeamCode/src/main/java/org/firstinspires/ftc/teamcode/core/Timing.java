@@ -14,6 +14,8 @@ public final class Timing {
         at=now;
     }
     public long interval() { return dt; }
+    public long peak() { return peak; }
+    public long gaps() { return gaps; }
     public long percentile(int p) {
         long n=0;
         for (int j=0;j<bins.length;j++) {

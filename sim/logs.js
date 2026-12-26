@@ -17,8 +17,24 @@
       titles:['Сбор','Подача','Вход','Выход']}
   };
   const colors=['#ffce46','#61e7be','#ff9396','#78baff','#dda5ff'];
+  const regular=Object.keys(channels);
+  const health={
+    cadence:{label:'Все такты с начала',keys:['p50_ms','p95_ms','p99_ms','worst_ms'],unit:'мс',
+      titles:['p50','p95','p99','Макс.']},
+    work:{label:'Чтение и управление',keys:['p95_work_us','worst_work_us'],unit:'мс',titles:['p95','Макс.']},
+    cpu:{label:'CPU процесса RC',keys:['cpu_pct'],unit:'% ядра',titles:['Процесс']},
+    heap:{label:'Память Java',keys:['heap_kib','heap_limit_kib'],unit:'МиБ',titles:['Занято','Лимит']},
+    hz:{label:'Новые результаты',keys:['hz'],unit:'Гц',titles:['Приём']},
+    faults:{label:'Паузы и разрывы',keys:['gaps','interruptions'],unit:'шт.',titles:['Цикл','Камера']},
+    packets:{label:'Опрос камеры',keys:['new_frames','repeats','rejects'],unit:'шт.',titles:['Новые','Повторы','Отброшено']}
+  };
+  Object.assign(channels,health);
   const labels={POLLEN:'POLLEN',RED_NECTAR:'NECTAR красный',BLUE_NECTAR:'NECTAR синий'};
   const notices={
+    LINK:'Потеряна связь с Driver Station. Перед новым запуском проверьте связь и положение механизмов.',
+    PAD_CHANGED:'Изменился владелец геймпада. Проверьте назначение обоих водителей.',
+    DEADLINE_OR_GAP:'Сработало ограничение времени или обнаружена задержка. Сверьте часы и число длинных пауз.',
+    STALE_OR_STOP:'Разрешение на выдачу команды истекло или поступил STOP.',
     DUO_PAD_LOST:'Потерян геймпад. После восстановления связи начните новый запуск.',
     CHECK_AFTER_INTAKE:'После сбора количество нужно подтвердить вручную.',
     CHECK_AFTER_GATE:'После команды заслонке пересчитайте мячи.',
@@ -35,6 +51,9 @@
   const loadText=r=>r.low==null?'—':r.low===r.high?String(r.low):r.low+'–'+r.high;
   const stamp=ms=>Math.floor(ms/60000)+':'+String(Math.floor(ms/1000)%60).padStart(2,'0')+'.'+String(ms%1000).padStart(3,'0');
   const read=(r,k,type)=>{
+    if(r[k]==null) return null;
+    if(type==='work') return r[k]/1000;
+    if(type==='heap') return r[k]/1024;
     if(k==='roller_left'||k==='roller_right') {
       if((type==='rpm' && r.roller_unit!=='tps')||(type==='gate' && r.roller_unit==='tps')) return null;
     }
@@ -115,6 +134,11 @@
       ['Найдено',format(r.seen)],['Основная цель',labels[r.target]||missing],
       ['Центр u, v',r.target?num(r.u,3)+' · '+num(r.v,3):missing],['Уверенность',r.q!=null?pct(r.q):missing],
       ['Угол влево',format(r.left_deg,1,'°')],['Метки / начало группы',format(r.tags)+' / '+(r.cluster||missing)]);
+    if(r.loops!=null) current.push(['Тактов с начала',num(r.loops)],
+      ['Период p50 / p95 / p99, мс',[r.p50_ms,r.p95_ms,r.p99_ms].join(' / ')],['Длинных пауз',num(r.gaps)],
+      ['Работа p95 / макс., мкс',num(r.p95_work_us)+' / '+num(r.worst_work_us)],
+      ['CPU процесса',format(r.cpu_pct,0,'% ядра')],['Память Java',format(read(r,'heap_kib','heap'),1,' МиБ')],
+      ['Приём результатов',format(r.hz,1,' Гц')],['Разрывы потока',format(r.interruptions)]);
     $('log-sample').replaceChildren(title,info(current));
     if(hint.length) $('log-sample').append(e('p',{class:'callout'},hint.join(' ')));
     const vector=$('log-vector'); vector.hidden=!run.extended;
@@ -137,8 +161,20 @@
     $('log-legend').replaceChildren(...channel.keys.map((k,i)=>{
       const dot=e('i',{class:'dot'});dot.style.backgroundColor=colors[i];
       const v=read(r,k,type);
-      return e('span',null,dot,channel.titles[i],e('b',null,format(v,type==='motor'||type==='gate'?3:type==='supply'?2:0)));
+      const digits=['motor','gate','work'].includes(type)?3:type==='supply'?2:['hz','heap'].includes(type)?1:0;
+      return e('span',null,dot,channel.titles[i],e('b',null,format(v,digits)));
     }),e('span',{class:'log-unit'},channel.unit));
+    const p=$('log-explain');
+    p.textContent=({
+      cadence:'Перцентили и максимум по всем тактам с начала запуска. Первый такт не имеет предыдущего.',
+      work:'Время от начала чтения до окончания проверки и выдачи команд. Без записи CSV и вывода телеметрии.',
+      cpu:'Процесс Robot Controller со всеми его потоками. 100% соответствует времени одного ядра. Значение может быть выше.',
+      heap:'Оценка занятой памяти в куче Java. Сюда не входят нативные буферы камеры.',
+      hz:'Новые принятые результаты в секунду. Для расчёта нужно хотя бы 500 мс между замерами. Частота сенсора может отличаться.',
+      faults:'Превышения допустимого интервала цикла и прерывания уже работающего потока с начала запуска.',
+      packets:'Накопленные счётчики с момента START. Замёрзший результат может быть одновременно повторным и отброшенным.'
+    })[type]||'Точки показывают сохранённые отсчёты. Пропуски остаются пустыми.';
+    p.textContent+=Object.hasOwn(health,type)?' Нажмите на точку для перехода к замеру.':' Нажмите на график для перехода к ближайшей строке.';
     drawPlot();
   }
   function setIndex(i) {
@@ -207,16 +243,22 @@
     $('log-summary').replaceChildren(stats([['Строк в запуске',num(run.rows.length)],['Последняя запись',stamp(final.ms)],
       ['p95 такта, мс',num(s.p95)],['Максимум, мс',num(s.max)],['Загрузка неясна',num(s.unknown)]]),
       e('p',{class:warning?'error':'callout'},status[n]+more+' Физическую остановку подтверждает наблюдатель.'));
+    if(s.sample) {
+      const r=s.sample;
+      $('log-summary').append(note('Статистика по всем тактам до '+stamp(r.ms)+'. Всего '+num(r.loops)+
+          ', длинных пауз '+num(r.gaps)+', разрывов потока камеры '+format(r.interruptions)+'.'));
+    } else $('log-summary').append(note('p95 и максимум по сохранённым ненулевым интервалам. Между строками могли быть другие задержки.'));
   }
   function selectRun() {
     stop();run=runs.get($('log-run').value);summary=reader.summary(run);showProblems=false;eventOffset=idx=0;
     $('log-info').textContent=(demo?'Синтетический пример':'Локальный файл')+' · '+filename+' · '+run.profile+' · '+run.phase;
     $('log-slide').max=run.rows.length-1;
     $('log-play').disabled=$('log-slide').disabled=run.rows.length<2;
-    const types=run.extended?Object.keys(channels):['supply','tps','loop','frames','cargo'];
+    const types=run.profiled?Object.keys(channels):run.extended?regular:['supply','tps','loop','frames','cargo'];
     const current=$('log-channel').value;
     fill($('log-channel'),Object.fromEntries(types.map(k=>[k,channels[k].label])));
     if(types.includes(current)) $('log-channel').value=current;
+    else if(run.profiled) $('log-channel').value='cadence';
     describeRun();eventList();setIndex(0);
   }
   function load(text,name,synthetic) {
@@ -251,9 +293,13 @@
       if(!plotArea || ev.button!==0) return;
       const {x0,x1,t0,t1}=plotArea;
       const at=t0+clamp((ev.clientX-plot.getBoundingClientRect().left-x0)/(x1-x0),0,1)*(t1-t0);
-      let best=0;
-      for(let i=1;i<run.rows.length;i++) if(Math.abs(run.rows[i].ms-at)<=Math.abs(run.rows[best].ms-at)) best=i;
-      chooseIndex(best);
+      const key=$('log-channel').value;
+      let best=-1;
+      for(let i=0;i<run.rows.length;i++) {
+        if(Object.hasOwn(health,key) && !channels[key].keys.some(k=>run.rows[i][k]!=null)) continue;
+        if(best===-1 || Math.abs(run.rows[i].ms-at)<=Math.abs(run.rows[best].ms-at)) best=i;
+      }
+      if(best!==-1) chooseIndex(best);
     };
     const scrub=group('log-scrub',control('log-back','Строка назад','prev',()=>chooseIndex(idx-1)),
       control('log-play','Пуск','play',replay),control('log-next','Строка вперёд','next',()=>chooseIndex(idx+1)),
@@ -262,14 +308,14 @@
       e('select',{id:'log-speed','aria-label':'Скорость журнала',onchange:()=>{base=performance.now();origin=run.rows[idx].ms;}},
         ...[1,2,4,8,16].map(v=>option(v,v+'×'))));
     const filter=btn('Замечания',()=>{showProblems=!showProblems;eventOffset=0;eventList();},'link');filter.id='log-filter';
-    $('log').append(viewIntro('Журнал робота','Откройте CSV после тренировки. Данные остаются в этой вкладке.','Recorder · 15 или 39 полей'),
+    $('log').append(viewIntro('Журнал робота','Откройте CSV после тренировки. Данные остаются в этой вкладке.','Recorder · 15, 39 или 54 поля'),
       group('actions',file,btn('Открыть CSV',()=>{stop();file.click();},'btn primary','folder'),
-        btn('Пример Duo',()=>example('duo')),btn('Старый формат',()=>example('robot'))),
+        btn('Пример Duo',()=>example('duo')),btn('Цикл и CPU',()=>example('health')),btn('Старый формат',()=>example('robot'))),
       e('p',{id:'log-error',class:'error',role:'alert',hidden:true}),
       group('fields',select,ch,e('strong',{id:'log-info',class:'note'})),
       e('div',{id:'log-summary',class:'stack'}),e('p',{id:'log-warning',class:'error',role:'alert',hidden:true}),
       group('two-wide log-grid',group('stack',group('log-scene',group('log-head',e('div',{id:'log-legend'})),plot,scrub),
-        note('Точки — сохранённые отсчёты. Нажмите на график для перехода к ближайшей строке. Пропуски не заполняются, p95 и максимум учитывают только записанные ненулевые такты.'),
+        e('p',{id:'log-explain',class:'note'}),
         block(group('row flow',e('h3',null,'Изменения'),filter),e('div',{id:'log-events'}),
           e('div',{id:'log-pagination',class:'row flow'}),note('Замечания включают потерю связи, отказы и ошибки. Код причины нужно сопоставить с тем, что видел наставник.'))),
         group('stack',e('section',{id:'log-sample',class:'block'}),e('section',{id:'log-vector',class:'block'}))));

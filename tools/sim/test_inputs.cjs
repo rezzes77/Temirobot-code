@@ -15,7 +15,20 @@ const check=(v,why)=>{assert.ok(v,why);count++;};
 function rejects(fn) {assert.throws(fn);count++;}
 
 function logs() {
-  const {duo,robot}=TEMIROBOT_DEMO;
+  const {duo,robot,health}=TEMIROBOT_DEMO;
+  check(health===read('data/demo/health.csv').replace(/\r\n/g,'\n'));
+  const series=R.parse(health).get('SIM_HEALTH'),status=R.summary(series);
+  check(series.profiled && status.nature==='closed' && status.max===160 && status.p95===25);
+  check(status.sample.loops===801 && status.sample.p95_work_us===15100 && status.sample.worst_work_us===82000);
+  check(series.rows.some(row=>row.cpu_pct>100) && series.rows.some(row=>row.hz>20));
+  check(status.sample.interruptions===1 && status.problems.some(({i})=>series.rows[i].gaps===1));
+  check(status.max>Math.max(...series.rows.map(r=>r.cycle_ms||0)),'max gap not in selected rows');
+  for(const [key,value] of Object.entries({worst_ms:'5',loops:'0',p95_ms:'120',heap_limit_kib:'0',cpu_pct:'-2',
+          rejects:'',new_frames:'9',gaps:'999',worst_work_us:'2',p50_ms:'4.2'})) {
+    const rows=health.trim().split('\n'),end=rows.pop().split(',');
+    end[R.health.split(',').indexOf(key)]=value;
+    rejects(()=>R.parse([...rows,end.join(',')].join('\n')));
+  }
   check(duo===read('data/demo/duo.csv').replace(/\r\n/g,'\n'));
   check(robot===read('data/demo/robot.csv').replace(/\r\n/g,'\n'));
   const newRun=R.parse(duo).get('SIM_DUO_01'),old=R.parse('\ufeff'+robot.replace(/\n/g,'\r\n'));

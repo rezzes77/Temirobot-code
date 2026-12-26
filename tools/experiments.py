@@ -12,6 +12,9 @@ ROBOT = ("run,profile,phase,ms,state,reason,low,high,collected,released,left_tps
 NEXT = ROBOT + ("pickup_requests,feed_requests,inventory,cam,seen,target,u,v,q,left_deg,tags,cluster,"
                 "cmd_fl,cmd_fr,cmd_bl,cmd_br,cmd_intake,gate_cmd,roller_left,roller_right,roller_unit,"
                 "armed,zero_failures,dropped").split(",")
+DIAGNOSTICS = ("loops,p50_ms,p95_ms,p99_ms,worst_ms,gaps,p95_work_us,worst_work_us,"
+               "cpu_pct,heap_kib,heap_limit_kib,new_frames,repeats,rejects,interruptions").split(",")
+HEALTH = NEXT + DIAGNOSTICS
 CONDITIONS = "session,pair,driver,side,position,battery_band,hive_nectar,hive_pollen,window_ms".split(",")
 COUNTS = ("pickup_attempts,pickups_ok,feed_attempts,single_feeds,exits,hits,"
           "full_cycles,interventions,jams,false_permits,repeat_feeds,leave,park,"
@@ -41,7 +44,7 @@ def uint(value, name):
 def records(file, fields):
     with Path(file).open(encoding="utf-8-sig", newline="") as stream:
         reader = csv.DictReader(stream, strict=True)
-        require(reader.fieldnames == fields or (fields == ROBOT and reader.fieldnames == NEXT),
+        require(reader.fieldnames == fields or (fields == ROBOT and reader.fieldnames in (NEXT,HEALTH)),
                 f"{file}: неверная схема, нужно {','.join(fields)}")
         for row in reader:
             require(None not in row and None not in row.values(),
@@ -87,6 +90,30 @@ def validate_next(row,prev):
         require(unit!="power" or max(map(abs,pair))<=1,"Мощность роликов")
     if row["state"]=="CLOSED":
         require(row["armed"]=="0" and row["cam"]=="CLOSED","Незакрытый цикл")
+    row["nonzero"]=(any(float(row[k])!=0 for k in ("cmd_fl","cmd_fr","cmd_bl","cmd_br","cmd_intake"))
+                    or unit!="off" or bool(row["gate_cmd"]))
+
+
+def validate_diagnostics(row,prev):
+    last=prev.get("snapshot") if prev else None
+    if not any(row[k] for k in DIAGNOSTICS):
+        row["snapshot"]=last
+        return
+    data={k:uint(row[k],k) for k in DIAGNOSTICS}
+    require(all(data[k] is not None for k in DIAGNOSTICS[:8]),"Не хватает замеров цикла")
+    require(data["p50_ms"]<=data["p95_ms"]<=data["p99_ms"]<=data["worst_ms"] and
+            data["gaps"]<=max(0,data["loops"]-1) and data["p95_work_us"]<=data["worst_work_us"],
+            "Нарушен порядок перцентилей или числа пропусков")
+    require((data["heap_kib"] is None and data["heap_limit_kib"] is None) or
+            (data["heap_kib"] is not None and data["heap_limit_kib"] is not None and
+             data["heap_limit_kib"]>0 and data["heap_kib"]<=data["heap_limit_kib"]),"Границы памяти")
+    require(sum(data[k] is not None for k in DIAGNOSTICS[-4:]) in (0,4),"Неполные счётчики камеры")
+    if last:
+        for k in ("loops","worst_ms","gaps","worst_work_us",*DIAGNOSTICS[-4:]):
+            if last[k] is not None:
+                require(data[k] is not None and data[k]>=last[k],"Сброс диагностики "+k)
+    data["ms"]=row["ms"]
+    row["snapshot"]=data
 
 
 def read_robot(files):
@@ -115,6 +142,8 @@ def read_robot(files):
             extended="armed" in row
             if extended:
                 validate_next(row,prev)
+            if "loops" in row:
+                validate_diagnostics(row,prev)
             if prev:
                 closing=extended and row["state"]=="CLOSED" and row["ms"]==prev["ms"]
                 require((prev["ms"] < row["ms"] or closing) and prev["state"]!="CLOSED",
@@ -128,9 +157,17 @@ def read_robot(files):
                         f"{run}: уменьшился счётчик {k}")
                 row["last_" + k] = last if row[k] is None else row[k]
             markers = row["state"] + " " + row["reason"]
-            row["rc_fault"] = bool((prev and prev["rc_fault"]) or
+            hard_limit=PHASE_MS[row["phase"]]
+            delayed=(row.get("snapshot") or {}).get("gaps",0)>0
+            timing_fault=(row["reason"]=="DEADLINE_OR_GAP" and row["ms"]<hard_limit-3000)
+            row["rc_fault"] = bool((prev and prev["rc_fault"]) or delayed or timing_fault or
+                                   (extended and (int(row["zero_failures"])>0 or
+                                    (row["nonzero"] and row["ms"]>=hard_limit))) or
+                                   row["reason"] in {"LINK","PAD","EXCEPTION","STOP_AFTER_WRITE","STALE_OR_STOP",
+                                                     "INVALID_PAD","INIT_EXPIRED","INIT_INTERRUPTED"} or
                                    re.search(r"FAULT|JAM|ZERO_FAILED|WRITE_|READ_ERROR|READ_OR_STEP_|"
-                                             r"OUTPUT_PROFILE|MOTION_DURING_FEED", markers))
+                                             r"PAD_LOST|PAD_CHANGED|OUTPUT_PROFILE|MOTION_DURING_FEED", markers))
+            row["log_incomplete"]=extended and (row["state"]!="CLOSED" or int(row["dropped"])>0)
             runs[run] = row
         require(file_runs, f"{path}: пустой журнал")
     return runs
@@ -235,7 +272,7 @@ def possible_multiple_exit(row):
 def safety(rows):
     if any(r["rc_fault"] or possible_multiple_exit(r) or any(r[k] for k in SAFETY) for r in rows):
         return "BLOCKED · устранить сбой"
-    if any(r["mismatch"] or any(r[k] is None for k in (*SAFETY, "collected", "released"))
+    if any(r["mismatch"] or r.get("log_incomplete") or any(r[k] is None for k in (*SAFETY, "collected", "released"))
            for r in rows):
         return "CHECK · сверить свидетельства"
     return "наблюдаемых критических событий нет, нужен отдельный допуск"
@@ -302,6 +339,8 @@ def report(rows):
     for r in rows:
         if r["rc_fault"]:
             print(f"BLOCKED {r['run']} · аварийное событие RC")
+        if r.get("log_incomplete"):
+            print(f"CHECK {r['run']} · проверить пропуски и наличие CLOSED")
         if possible_multiple_exit(r):
             print(f"BLOCKED {r['run']} · проверить возможную двойную выдачу")
         if r["mismatch"]:

@@ -1,1 +1,1 @@
-run,profile,phase,ms,state,reason,low,high,collected,released,left_tps,right_tps,voltage,frame_age_ms,cycle_ms
+run,profile,phase,ms,state,reason,low,high,collected,released,left_tps,right_tps,voltage,frame_age_ms,cycle_ms,pickup_requests,feed_requests,inventory,cam,seen,target,u,v,q,left_deg,tags,cluster,cmd_fl,cmd_fr,cmd_bl,cmd_br,cmd_intake,gate_cmd,roller_left,roller_right,roller_unit,armed,zero_failures,dropped,loops,p50_ms,p95_ms,p99_ms,worst_ms,gaps,p95_work_us,worst_work_us,cpu_pct,heap_kib,heap_limit_kib,new_frames,repeats,rejects,interruptions

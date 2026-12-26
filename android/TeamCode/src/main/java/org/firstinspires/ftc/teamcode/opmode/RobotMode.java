@@ -24,6 +24,7 @@ abstract class RobotMode extends LinearOpMode implements Session.Source, OutputG
     private Recorder log;
     private final Preview preview=new Preview();
     private final Timing timing=new Timing();
+    private final Diagnostics stats=new Diagnostics(timing);
     private String run, cameraInfo="OFF", event="";
     private final DriverSignal indicator=new DriverSignal();
     private Plan choice=Plan.HOLD;
@@ -90,10 +91,11 @@ abstract class RobotMode extends LinearOpMode implements Session.Source, OutputG
             guard=new OutputGuard(hub.ports,hub,this,passive,mode==Mode.PORT ? hub.p.benchRole : null,control.driveOnly());
             session=new Session(this,control,guard);
             run="T"+Long.toString(System.currentTimeMillis(),36);
+            if (duo!=null) duo.markStart();
             if (mode==Mode.AUTO || mode==Mode.TELEOP || duo!=null) {
                 try {
                     File folder=hardwareMap.appContext.getExternalFilesDir(null);
-                    if (folder!=null) log=Recorder.start(new File(folder,"temirobot"),run);
+                    if (folder!=null) log=Recorder.start(new File(folder,"temirobot"),run,stats);
                 } catch (RuntimeException e) { log=null; }
             }
             while (opModeIsActive()) {
@@ -102,7 +104,12 @@ abstract class RobotMode extends LinearOpMode implements Session.Source, OutputG
                 if (now==lastTick) { idle(); continue; }
                 lastTick=now;
                 timing.tick(now,hub.p.maxTickMs);
+                long began=log==null && duo==null?0:System.nanoTime();
                 Command c=session.tick(now);
+                if (log!=null || duo!=null) {
+                    stats.complete(System.nanoTime()-began);
+                    if (stats.due(now)) sample(nowMs());
+                }
                 Inputs in=session.latest;
                 if (duo!=null) duo.remember(now,c);
                 if (mode==Mode.DRY) preview.accept(c);
@@ -148,10 +155,20 @@ abstract class RobotMode extends LinearOpMode implements Session.Source, OutputG
             } finally { finishLog(); }
         }
     }
+    private void sample(long now) {
+        long cpu=-1;
+        try { cpu=android.os.Process.getElapsedCpuTime(); }
+        catch (RuntimeException unavailable) { /* CPU metrics never grant or revoke output permission. */ }
+        Runtime rt=Runtime.getRuntime();
+        stats.sample(now,cpu,rt.totalMemory(),rt.freeMemory(),rt.maxMemory());
+    }
     private void finishLog() {
-        if (log!=null)
-            log.finish(run,hub.p.version,duo==null ? mode.name() : "TELEOP",nowMs()-start,
-                    control.lastStatus(),guard.reason,guard.zeroFailures);
+        if (log==null) return;
+        long now=nowMs();
+        sample(now);
+        log.finish(run,hub.p.version,duo==null ? mode.name() : "TELEOP",now-start,
+                control.lastStatus(),guard.reason,guard.zeroFailures);
+        log=null;
     }
     private long lastTick=-1;
     private boolean due(long now) {
@@ -257,7 +274,7 @@ abstract class RobotMode extends LinearOpMode implements Session.Source, OutputG
         }
         if (duo!=null) {
             if (!duo.setup.owners(i.driver.id,i.observer.id)) { i.assignedPadLost=true; return i; }
-            duo.read(i,now);
+            duo.read(i,now,stats);
             i.stop=isStopRequested();
             return i;
         }
@@ -280,6 +297,7 @@ abstract class RobotMode extends LinearOpMode implements Session.Source, OutputG
                 Math.max(0,hardEnd-now)*.001,Math.max(0,hardEnd-hub.p.stopMarginMs-now)*.001);
         if (duo!=null) {
             duo.show(telemetry,control,in,c,now);
+            telemetry.addLine(stats.summary());
             telemetry.addData("Log",log==null || log.failed() ? "OFF" : run+" lost "+log.dropped);
             telemetry.update();
             return;
@@ -338,6 +356,7 @@ abstract class RobotMode extends LinearOpMode implements Session.Source, OutputG
             telemetry.addData("I L R gate", "%.2f %.0f %.0f %s",m.intake,m.leftTps,m.rightTps,String.valueOf(m.gate));
         }
         telemetry.addLine(timing.summary());
+        if (log!=null) telemetry.addLine(stats.summary());
         if (camera!=null) telemetry.addData("fps / skip","%.1f / %d",camera.fps(),camera.droppedFrames());
         if (mode==Mode.AUTO || mode==Mode.TELEOP)
             telemetry.addData("Log",log==null || log.failed() ? "OFF" : run+" lost "+log.dropped);

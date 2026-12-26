@@ -87,7 +87,7 @@ def sample_keys():
 
 def demonstrations(check):
     """Only committed sample data is embedded. Training logs are never included in releases."""
-    rows = {name: (ROOT / f"data/demo/{name}.csv").read_text(encoding="utf-8") for name in ("duo", "robot")}
+    rows = {name: (ROOT / f"data/demo/{name}.csv").read_text(encoding="utf-8") for name in ("duo", "robot", "health")}
     src = "// Generated from data/demo. Synthetic observations.\nwindow.TEMIROBOT_DEMO=" + \
           json.dumps(rows, ensure_ascii=True, separators=(",", ":")) + ";\n"
     if check:

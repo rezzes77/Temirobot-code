@@ -93,6 +93,35 @@ class Experiments(Copies):
             with self.subTest(change=change),self.assertRaises(ValueError):
                 exp.read_robot([self.edit(path,lambda rows:rows[-1].update(change))])
 
+    def test_diagnostics_trace(self):
+        path=exp.DATA/"demo"/"health.csv"
+        self.assertTrue(exp.read_robot([path])["SIM_HEALTH"]["rc_fault"])
+        self.assertEqual((exp.DATA/"robot.csv").read_text().strip().split(","),exp.HEALTH)
+        latest=exp.read_robot([path])["SIM_HEALTH"]["snapshot"]
+        self.assertEqual((latest["loops"],latest["p95_ms"],latest["worst_ms"],latest["gaps"]),(801,25,160,1))
+        self.assertEqual((latest["new_frames"],latest["interruptions"]),(365,1))
+        for change in ({"heap_kib":"999999"},{"p95_ms":"300"},{"loops":"0"},{"cpu_pct":"NaN"},
+                       {"new_frames":"0"},{"rejects":""},{"p50_ms":""},{"worst_work_us":"200"}):
+            with self.subTest(change=change),self.assertRaises(ValueError):
+                exp.read_robot([self.edit(path,lambda rows:rows[-1].update(change))])
+
+    def test_incomplete_telemetry(self):
+        path=exp.DATA/"demo"/"duo.csv"
+        def read(change):
+            return exp.read_robot([self.edit(path,change)])["SIM_DUO_01"]
+        self.assertTrue(read(lambda rows: rows.pop())["log_incomplete"])
+        self.assertTrue(read(lambda rows: rows[-1].update(dropped="1"))["log_incomplete"])
+        self.assertTrue(read(lambda rows: rows[-1].update(zero_failures="1"))["rc_fault"])
+        def rename(rows):
+            for r in rows:
+                if r["reason"]=="DUO_PAD_LOST":
+                    r.update(reason="DEADLINE_OR_GAP",ms=str(119500+(r["state"]=="CLOSED")))
+        self.assertFalse(read(rename)["rc_fault"])
+        def failed(rows):
+            rename(rows)
+            rows[-1].update(zero_failures="1",reason="END")
+        self.assertTrue(read(failed)["rc_fault"])
+
     def test_report(self):
         rows = exp.join([self.robot], self.observer)
         output = StringIO()

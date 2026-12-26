@@ -45,7 +45,8 @@ def compile_core(out):
 def jvm(out):
     compile_core(out)
     tests=TESTS.copy()
-    tests.extend(["tests.InventoryProofTest","tests.DuoTest","tests.RecorderTest","tests.NavigationTest","tests.NavigationBench",
+    tests.extend(["tests.InventoryProofTest","tests.DuoTest","tests.RecorderTest","tests.DiagnosticsTest",
+                  "tests.NavigationTest","tests.NavigationBench",
                   "tests.WheelAgreementTest","tests.StrategyTest","tests.sim.FieldTest","tests.sim.MatchSuite",
                   "tests.VisionFlowTest","tests.SeasonVisionTest",
                   "tests.RulesTest","tests.SeasonOracle"])
@@ -132,6 +133,7 @@ def python_tests():
     run(sys.executable,"-B","tools/matches.py")
     run(sys.executable,"-B","tools/replay.py","data/demo/robot.csv","--run","D001")
     run(sys.executable,"-B","tools/replay.py","data/demo/duo.csv","--run","SIM_DUO_01")
+    run(sys.executable,"-B","tools/replay.py","data/demo/health.csv","--run","SIM_HEALTH")
     run(sys.executable,"-B","tools/experiments.py","--demo")
     run(sys.executable,"-B","tools/vision/labels.py","--self-test","data/vision/labels.csv")
 
@@ -286,7 +288,7 @@ def main():
                             "LimelightBallsTest PASS","LLPacketTest PASS","SeasonPacketTest PASS",
                             "Season stream","SeasonVision PASS","TagBench PASS","Tag pixels","SeasonVisionTest PASS","FieldEval PASS",
                             "DuoTest PASS","RecorderTest","InventoryProofTest","NavigationTest","NavigationBench",
-                            "Durability PASS","us=n/","wall_s=","WheelAgreementTest","StrategyTest","FieldTest","MatchSuite",
+                            "Durability PASS","DiagnosticsTest PASS","us=n/","wall_s=","WheelAgreementTest","StrategyTest","FieldTest","MatchSuite",
                             "PASS BIOBUZZ","RulesTest","SeasonOracle PASS","Black9 PASS","Ran ","SOURCE ZIP")):
                         print(" ",row)
     return result

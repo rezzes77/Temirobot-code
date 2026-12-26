@@ -199,7 +199,17 @@ exercise(async({page,temp,base,file,root})=>{
   duo[duo.length-1]=duo.at(-1).replace(/,0,0$/,',1,0');
   await at('#log-file').setInputFiles(asset('failed.csv',duo.join('\n'),'text/csv'));
   await changed('log-summary','ошибки записи нуля');
-  console.log('Log replay, 15/39 columns, dropout, truncated and failed STOP PASS');
+  await at('#log-file').setInputFiles(path.join(demo,'health.csv'));
+  await changed('log-summary','801');await has('#log-summary',/160/);
+  for(const metric of ['cadence','work','cpu','heap','hz','faults','packets']) {
+    await choose('#log-channel',metric);await click('#log-plot');
+    await has('#log-sample',/Тактов с начала/);
+    assert.doesNotMatch(await text('#log-legend'),/undefined|NaN|—/);
+  }
+  await choose('#log-channel','cadence');
+  await click('#log-filter');await at('#log-events button').last().click();
+  await has('#log-sample',/DEADLINE_OR_GAP/);
+  console.log('Log replay, 15/39/54 columns, dropout, performance, truncated and failed STOP PASS');
 
   await tab('labels');
   const dir=path.join(root,'data/vision/season');

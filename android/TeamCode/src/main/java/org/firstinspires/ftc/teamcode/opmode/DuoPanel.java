@@ -6,6 +6,7 @@ import org.firstinspires.ftc.teamcode.camera.LimelightManager;
 import org.firstinspires.ftc.teamcode.core.Command;
 import org.firstinspires.ftc.teamcode.core.Controller;
 import org.firstinspires.ftc.teamcode.core.CrewSetup;
+import org.firstinspires.ftc.teamcode.core.Diagnostics;
 import org.firstinspires.ftc.teamcode.core.Inputs;
 import org.firstinspires.ftc.teamcode.core.TeleOpManager;
 import org.firstinspires.ftc.teamcode.hardware.Hub;
@@ -22,6 +23,7 @@ final class DuoPanel implements AutoCloseable {
     private LimelightManager camera;
     private String status="OFF",notice="";
     private long showUntil=-1;
+    private int initFrames,initRepeats,initRejects,initLost;
 
     void choose(Hub hub,Inputs.Pad d,Gamepad gamepad2,long now) {
         Pads.read(gamepad2,second);
@@ -44,6 +46,14 @@ final class DuoPanel implements AutoCloseable {
         return setup.owners(first.id,second.id) && manager.permits(first,second,c);
     }
 
+    void markStart() {
+        if (camera==null) return;
+        initFrames=camera.freshFrames();
+        initRepeats=camera.repeats();
+        initRejects=camera.drops();
+        initLost=camera.interruptions();
+    }
+
     void initScreen(Telemetry t,Hub hub) {
         String drive=hub.ports.driveBlock();
         t.addData("DUO",setup.message());
@@ -58,10 +68,12 @@ final class DuoPanel implements AutoCloseable {
         t.addLine("B cancels both. STOP ends. Count ALL controlled elements.");
     }
 
-    void read(Inputs i,long now) {
+    void read(Inputs i,long now,Diagnostics stats) {
         i.cameraNote=status;
         if (camera==null) return;
         camera.poll(now);
+        stats.camera(camera.freshFrames()-initFrames,camera.repeats()-initRepeats,
+                camera.drops()-initRejects,camera.interruptions()-initLost);
         i.cameraNote=status=camera.note();
         i.cameraAgeMs=camera.age(now);
         i.colors=camera.display(now);
@@ -91,7 +103,9 @@ final class DuoPanel implements AutoCloseable {
         t.addData("Requests in / feed",m.attempts+" / "+m.feedAttempts+" | NO SENSORS");
         t.addData("Gate / RPM",(!control.manualGateEnabled() ? "LOCKED" : c.manual.toString())+" / unknown");
         t.addLine("Mentor only. GP1 A first, GP2 UP home. B cancels both.");
-        t.addData("Camera",in.cameraNote+" / "+in.cameraAgeMs+" ms");
+        t.addData("Camera",in.cameraNote+(in.cameraAgeMs<0?"":" / "+in.cameraAgeMs+" ms"));
+        if (camera!=null) t.addData("Stream Hz / breaks since START","%.1f / %d",
+                camera.receiveHz(),camera.interruptions()-initLost);
         if (in.colors!=null) {
             ColorDetections f=in.colors;
             if (!f.compact) t.addData("Seen P/R/B","%d / %d / %d",f.count(Element.POLLEN),
