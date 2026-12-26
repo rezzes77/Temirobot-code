@@ -72,6 +72,7 @@ def simulate(out):
 
 def simulator():
     run(sys.executable,"-B","tools/sim/report.py","--check")
+    run(sys.executable,"-B","tools/sim/validity.py","--check")
     run(sys.executable,"-B","tools/sim/build.py","check")
     if shutil.which("node"):
         major=int(sp.check_output(["node","-p","process.versions.node.split('.')[0]"],text=True))
@@ -310,7 +311,8 @@ def main():
                             "Season stream","SeasonVision PASS","TagBench PASS","Tag pixels","SeasonVisionTest PASS","FieldEval PASS",
                             "DuoTest PASS","CrewLabTest PASS","RecorderTest","InventoryProofTest","NavigationTest","NavigationBench",
                             "Durability PASS","DiagnosticsTest PASS","us=n/","wall_s=","WheelAgreementTest","StrategyTest","FieldTest","MatchSuite",
-                            "Lifecycle PASS","Lifecycle CSV PASS",
+                            "Lifecycle PASS","Lifecycle CSV PASS","Model comparison PASS","Duo lessons PASS",
+                            "Duo offline lessons PASS","Board input contracts PASS","Simulator JAR PASS","Paired smoke PASS",
                             "PASS BIOBUZZ","RulesTest","SeasonOracle PASS","Black9 PASS","Ran ","SOURCE ZIP")):
                         print(" ",row)
     return result

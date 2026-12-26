@@ -6,7 +6,7 @@ const assert=require('node:assert/strict');
 const gunzip=require('node:zlib').gunzipSync;
 globalThis.window=globalThis;
 globalThis.document={documentElement:{dataset:{engine:'offline'}}};
-for(const f of ['base','examples','replay','season','study','navigation','reader','demo','marks','crew-demo']) require('../../sim/'+f+'.js');
+for(const f of ['base','examples','replay','season','study','navigation','reader','demo','marks','crew-demo','validity']) require('../../sim/'+f+'.js');
 const {reader:R,replay:Q,marks:M}=Temi;
 const root=path.resolve(__dirname,'../..');
 const read=p=>fs.readFileSync(path.join(root,p),'utf8');
@@ -14,6 +14,26 @@ let count=0;
 const check=(v,why)=>{assert.ok(v,why);count++;};
 function rejects(fn) {assert.throws(fn);count++;}
 
+function compareSeason() {
+  const reference=TEMIROBOT_VALIDITY;
+  check(reference.digest===TEMIROBOT_STUDY.digest && reference.first===TEMIROBOT_STUDY.firstSeed);
+  for(const [stage,groups] of Object.entries(reference.groups)) {
+    const key=stage==='PLAYOFF'?'playoff':'qual';
+    for(const area of ['all','KZ']) {
+      check(groups.archive[area].n===TEMIROBOT_SEASON[area][key].alliances);
+    }
+    for(const condition of ['BASE','HIVE_ONLY','DRIVE_ONLY']) {
+      check(Object.keys(groups[condition]).length===4);
+      for(const run of Object.values(groups[condition])) {
+        check(run.n===600 && Math.abs(run.mean.net-run.mean.auto-run.mean.tele)<.00002);
+        check(Object.values(run.count).every(v=>Number.isInteger(v) && v>=0 && v<=run.n));
+        check(Object.values(run.distance).every(v=>Number.isFinite(v) && v>0));
+        if(condition==='HIVE_ONLY') check(run.count.anyFlower===0 && run.mean.flower===0);
+      }
+    }
+    check(groups.archive.all.count.anyFlower===(key==='qual'?247:24));
+  }
+}
 function lessons() {
   check(TEMIROBOT_CREW.length===6);
   let n=0;
@@ -197,6 +217,6 @@ function charts() {
   for(const [i,r] of TEMIROBOT_NAV.track.entries()) check(r[0]===100*i && r.length===14 && r.every(Number.isFinite));
 }
 (async()=>{
-  lessons();logs();replays();await labels();charts();
+  compareSeason();lessons();logs();replays();await labels();charts();
   console.log('Board input contracts PASS',count,'checks');
 })().catch(err=>{console.error(err);process.exitCode=1;});

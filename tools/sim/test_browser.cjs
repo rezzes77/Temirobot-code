@@ -151,6 +151,22 @@ exercise(async({page,temp,base,file,root})=>{
     }
   }
   assert.equal(groups,24);
+  await has('#ref-results .callout',/247 из 29.618.*553 из 600/);
+  for(const phase of ['QUALIFICATION','PLAYOFF']) {
+    await choose('#ref-kind',phase);
+    for(const area of ['all','KZ']) {
+      await choose('#ref-source',area);
+      for(const mode of ['BASE','HIVE_ONLY','DRIVE_ONLY']) {
+        await choose('#ref-mode',mode);
+        for(const profile of ['CONSERVATIVE','BALANCED','NAVIGATION','PARKING']) {
+          await choose('#ref-auto',profile);
+          assert.doesNotMatch(await text('#ref-results'),/undefined|NaN/);
+          if(mode==='HIVE_ONLY') await has('#ref-results .callout',/и в 0 из 600/);
+        }
+      }
+    }
+  }
+  console.log('Season vs simulation, 48 comparisons PASS');
   for(const m of await at('#run-metric option').evaluateAll(list=>list.map(x=>x.value))) {
     await choose('#run-metric',m);
     assert.equal(await at('.bar-profile').count(),4);

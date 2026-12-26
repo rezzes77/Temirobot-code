@@ -127,6 +127,44 @@
       note('Первые четыре доли относятся к нашему роботу. «С PARK» требует и завершения, и парковки в AUTO. «Без смены» также исключает запасной план. Очки указаны в среднем на альянс. RP рассчитаны только для квалификаций.'),
       note('Кнопка повтора открывает один конкретный старт выбранной серии. В версии без Java доступны только встроенные примеры.'));
   }
+  function compareModel() {
+    const valid=window.TEMIROBOT_VALIDITY, source=$('ref-source').value, phase=$('ref-kind').value;
+    const mode=$('ref-mode').value, selected=$('ref-auto').value;
+    const groupData=valid.groups[phase], real=groupData.archive[source], sim=groupData[mode][selected];
+    const means=[
+      ['Очки без штрафов','net'],['AUTO','auto'],['TeleOp','tele'],['LEAVE','walk'],['PARK в AUTO','autoPark'],
+      ['PARK в TeleOp','telePark'],['TIP','tip'],['Остаток CELL','cell'],['GARDEN','garden'],['FLOWER','flower']
+    ];
+    const rates=[['Парковка обоих в AUTO','bothAuto'],['Парковка обоих в TeleOp','bothTele'],
+      ['Есть очки FLOWER','anyFlower'],['Подвижность ≥ 16','swarm'],['Четыре TIP или больше','four'],['Семь TIP или больше','seven']];
+    const observed=real.count.anyFlower, expected=sim.count.anyFlower;
+    const explain=mode==='HIVE_ONLY'?'Оба виртуальных партнёра отказались от заполнения FLOWER.':
+      mode==='DRIVE_ONLY'?'Temirobot стоит в AUTO и только паркуется в TeleOp. Второй робот по-прежнему играет.':
+      'Оба виртуальных партнёра могут работать с FLOWER и видят точное положение доступных мячей.';
+    const result=(values,header)=>table(['Показатель','Протоколы','Модель','Разница'],values,header);
+    const points=result(means.map(([label,k])=>[label,num(real.mean[k],2),num(sim.mean[k],2),
+      signed(sim.mean[k]-real.mean[k])]),'Средние очки альянсов');
+    const fractions=result(rates.map(([label,k])=>[label,pct(real.count[k],real.n,2),pct(sim.count[k],sim.n,2),
+      signed(100*(sim.count[k]/sim.n-real.count[k]/real.n))+' п. п.']),'Частоты результатов альянсов');
+    $('ref-results').replaceChildren(
+      e('p',{class:'callout',role:'status'},'Очки FLOWER есть в '+num(observed)+' из '+num(real.n)+
+        ' результатов альянсов в протоколах и в '+num(expected)+' из '+num(sim.n)+' прогонов модели. '+explain),
+      group('ref-table',group('stack',e('h4',null,'Средние очки альянса'),points),
+        group('stack',e('h4',null,'Доля результатов'),fractions,
+        info([['Расстояние между распределениями очков',num(sim.distance[source],2)+' очк.']]),
+        note('Площадь между накопленными распределениями очков без штрафов. Ноль означает полное совпадение распределений. Близость средних сама по себе этого не гарантирует.'))),
+      note('Пороги сравниваются в обоих форматах игры. В плей-офф они не дают RP. Слева весь выбранный срез протоколов, справа только виртуальный альянс Temirobot. Разница равна модели минус протоколы.'));
+  }
+  function reference() {
+    const field=picker('ref-source','Протоколы',{all:'Основная выборка',KZ:'Казахстан'},compareModel);
+    const phase=picker('ref-kind','Вид игры',name.kind,compareModel);
+    const plan=picker('ref-auto','Профиль модели',name.profile,compareModel);
+    plan.querySelector('select').value='BALANCED';
+    const mode=picker('ref-mode','Возможности модели',{BASE:'Базовые',HIVE_ONLY:'Без FLOWER',DRIVE_ONLY:'Только шасси'},compareModel);
+    return block(subtitle('Где модель расходится с полем','Данные на 26.12.2026'),
+      note('Сравните одни и те же 600 виртуальных стартов каждого вида игры с фактическими протоколами. Команды и соперники в этих двух выборках разные. Это проверка допущений, прогноз по ней строить нельзя.'),
+      group('fields',field,phase,plan,mode),e('div',{class:'stack',id:'ref-results'}));
+  }
   T.modules.runs={init(){
     function selectGroup() { fill($('run-bucket'),buckets[$('run-mode').value]); displayRuns(); }
     const mode=picker('run-mode','Набор',modes,selectGroup);
@@ -146,8 +184,9 @@
       block(subtitle('Разберите с командой','Повторы из серии'),
         group('actions',example('late','Поздний возврат',154600),example('fallback','Смена CELL',8400),
           example('stale','Зависший кадр',4300)),
-        note('Модель упрощает приём и передачу, не разыгрывает судейские решения и завышает доступность FLOWER. Измеренные на поле задержки потребуются отдельно.')));
-    displayRuns();
+        note('Модель упрощает приём и передачу, не разыгрывает судейские решения и завышает доступность FLOWER. Измеренные на поле задержки потребуются отдельно.')),
+      reference());
+    displayRuns();compareModel();
   }};
 
   /* Score distributions include credits from the opposing side. RP denominator is alliance results. */

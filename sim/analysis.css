@@ -14,6 +14,13 @@
 .score-table th:first-child { white-space:normal; padding-left:6px }
 .score-table th:last-child,.score-table td:last-child { padding-right:6px }
 .table-scroll { overflow:auto; max-width:100%; scrollbar-width:thin }
+.ref-table { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:clamp(14px,2.4vw,32px) }
+.ref-table .table th:first-child { white-space:normal; min-width:118px }
+.ref-table .table-scroll { max-width:100%; min-width:0 }
+.ref-table .table th,.ref-table .table td { padding-block:10px }
+@media(max-width:1120px) {
+  .ref-table { grid-template-columns:minmax(0,1fr) }
+}
 .sheet { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--gap); padding-block:27px 40px }
 .intro { display:flex; align-items:center; justify-content:space-between; gap:13px; margin-bottom:5px }
 .intro h2 { font-size:clamp(24px,2.2vw,32px); letter-spacing:-.045em; font-weight:670 }
