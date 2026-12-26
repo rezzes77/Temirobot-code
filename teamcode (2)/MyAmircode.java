@@ -60,10 +60,6 @@ public class MyAmircode extends LinearOpMode {
 
         servo.setPosition(SERVO_HOME);
 
-        telemetry.addLine("АМИР КРАШ КРУТОЙ");
-        telemetry.addLine("РАХАТ КРУТОЙ");
-        telemetry.addLine("АЗАЛЯ КРУТОЙ");
-        telemetry.addLine("САЛТАНАТ КРУТОЙ");
         telemetry.addLine("Готов к старту");
         telemetry.update();
 
@@ -117,10 +113,6 @@ public class MyAmircode extends LinearOpMode {
                 servo.setPosition(SERVO_HOME);
             }
 
-            telemetry.addLine("АМИР КРАШ КРУТОЙ");
-            telemetry.addLine("РАХАТ КРУТОЙ");
-            telemetry.addLine("АЗАЛЯ КРУТОЙ");
-            telemetry.addLine("САЛТАНАТ КРУТОЙ");
             telemetry.addData("Левая сторона", "%.2f", leftPower);
             telemetry.addData("Правая сторона", "%.2f", rightPower);
             telemetry.addData("Крутилка", "%.2f", spinnerPower);

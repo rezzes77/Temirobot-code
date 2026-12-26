@@ -1,0 +1,9 @@
+run,source,variant,session,pair,driver,side,position,battery_band,hive_nectar,hive_pollen,window_ms,pickup_attempts,pickups_ok,feed_attempts,single_feeds,exits,hits,full_cycles,interventions,jams,false_permits,repeat_feeds,leave,park,alliance_tips,critical,durations_ms,park_ms
+D001,SYNTHETIC,A,S1,P1,D01,RED,H1,B1,3,0,30000,0,0,1,1,1,1,0,0,0,0,0,1,1,0,0,,4500
+D002,SYNTHETIC,B,S1,P1,D01,RED,H1,B1,3,0,30000,0,0,1,1,1,0,0,0,0,0,0,1,1,0,0,,4500
+D003,SYNTHETIC,B,S1,P2,D01,RED,H1,B1,3,0,120000,2,2,2,2,2,2,2,1,0,0,0,,1,1,0,10800|12500,
+D004,SYNTHETIC,A,S1,P2,D01,RED,H1,B1,3,0,120000,2,2,2,2,2,1,2,0,0,0,0,,1,0,0,8900|11200,
+D005,SYNTHETIC,A,S1,P3,D01,BLUE,H2,B2,0,0,120000,4,3,3,3,3,2,3,1,0,0,0,,0,1,0,10100|8200|9600,
+D006,SYNTHETIC,B,S1,P3,D01,BLUE,H2,B2,0,0,120000,4,3,3,3,3,2,3,2,0,0,0,,0,1,0,12100|10200|9600,
+D007,SYNTHETIC,B,S2,P4,D02,RED,H1,B2,3,0,9200,1,1,1,0,0,0,0,1,1,0,0,,,,1,,
+D008,SYNTHETIC,A,S2,P4,D02,RED,H1,B2,3,0,9100,1,1,1,1,1,,0,0,0,0,0,,,,0,,
