@@ -40,6 +40,11 @@ public final class CoreTest {
         ok(!swap.conflict.isEmpty() && !swap.rollers() && !swap.intake(),"swapped");
         Ports missing=new Ports(p,(r,n)->r==Role.BR || r==Role.CAMERA?null:device(r.name()));
         ok(!missing.driveBlock().isEmpty() && !missing.ok(Role.CAMERA),"missing wheel");
+        for (Role missingSensor:new Role[]{Role.ENTRY,Role.EXIT,Role.BALL,Role.HOME}) {
+            Ports disconnected=new Ports(p,(r,n)->r==missingSensor?null:device(r.name()));
+            ok(!disconnected.feed() && disconnected.feedReason().equals("MISSING "+missingSensor),"diagnostic "+missingSensor);
+            if (missingSensor==Role.ENTRY) ok(!disconnected.intake() && disconnected.intakeReason().equals("MISSING ENTRY"),"diagnostic intake");
+        }
         p.layout=Layout.DIFFERENTIAL_2;
         ok(missing.driveBlock().isEmpty() && !missing.uses(Role.BR),"two explicit channels");
         p.pins.get(Role.FL).sign=0; ok(!missing.driveBlock().isEmpty(),"unknown sign");

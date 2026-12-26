@@ -180,9 +180,9 @@ abstract class RobotMode extends LinearOpMode implements Session.Source, OutputG
             telemetry.addData("ONLY",p.benchRole+" "+hub.portReading());
             telemetry.addData("Pulse","neutral first, then RB + RT");
         } else {
-            telemetry.addData("Intake",hub.ports.intake()?"OK":p.mechanisms.intakeBlock()+" "+hub.ports.block(Role.INTAKE));
-            telemetry.addData("Rollers",hub.ports.rollers()?"OK":p.mechanisms.rollerBlock()+" "+hub.ports.block(Role.LEFT)+" "+hub.ports.block(Role.RIGHT));
-            telemetry.addData("Gate",hub.ports.feed()?"OK":p.mechanisms.feedBlock()+" "+hub.ports.block(Role.GATE));
+            telemetry.addData("Intake",hub.ports.intake()?"OK":hub.ports.intakeReason());
+            telemetry.addData("Rollers",hub.ports.rollers()?"OK":hub.ports.rollerReason());
+            telemetry.addData("Gate",hub.ports.feed()?"OK":hub.ports.feedReason());
             telemetry.addData("Start","Release controls. B cancel, STOP ends");
         }
         telemetry.addData("Camera",(camera==null ? cameraInfo : camera.state())+" "+hub.ports.block(Role.CAMERA));

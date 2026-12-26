@@ -62,16 +62,30 @@ public final class Ports {
         for (Role r : Role.values()) if (uses(r) && !ok(r)) return block(r);
         return "";
     }
-    public boolean intake() {
-        return ok(Role.INTAKE) && p.mechanisms.intakeBlock().isEmpty()
-                && (!p.mechanisms.entrySensor || ok(Role.ENTRY));
+    public String intakeReason() {
+        String why=p.mechanisms.intakeBlock();
+        if (!why.isEmpty()) return why;
+        if (!ok(Role.INTAKE)) return block(Role.INTAKE);
+        return p.mechanisms.entrySensor ? block(Role.ENTRY) : "";
     }
-    public boolean rollers() {
-        return ok(Role.LEFT) && ok(Role.RIGHT) && p.mechanisms.rollerBlock().isEmpty();
+    public String rollerReason() {
+        String why=p.mechanisms.rollerBlock();
+        if (!why.isEmpty()) return why;
+        return !ok(Role.LEFT) ? block(Role.LEFT) : block(Role.RIGHT);
     }
-    public boolean feed() {
-        return rollers() && (!p.mechanisms.entrySensor || ok(Role.ENTRY)) && ok(Role.GATE) && ok(Role.EXIT) && p.mechanisms.feedBlock().isEmpty()
-            && (!p.mechanisms.homeSensor || ok(Role.HOME)) && (!p.mechanisms.ballSensor || ok(Role.BALL))
-            && (p.mechanisms.feeder != org.firstinspires.ftc.teamcode.scoring.Mechanisms.Feeder.GATE_AND_INTAKE || intake());
+    public String feedReason() {
+        String why=p.mechanisms.feedBlock();
+        if (!why.isEmpty()) return why;
+        if (!rollers()) return rollerReason();
+        if (p.mechanisms.entrySensor && !ok(Role.ENTRY)) return block(Role.ENTRY);
+        if (!ok(Role.GATE)) return block(Role.GATE);
+        if (!ok(Role.EXIT)) return block(Role.EXIT);
+        if (p.mechanisms.homeSensor && !ok(Role.HOME)) return block(Role.HOME);
+        if (p.mechanisms.ballSensor && !ok(Role.BALL)) return block(Role.BALL);
+        return p.mechanisms.feeder == org.firstinspires.ftc.teamcode.scoring.Mechanisms.Feeder.GATE_AND_INTAKE
+                ? intakeReason() : "";
     }
+    public boolean intake() { return intakeReason().isEmpty(); }
+    public boolean rollers() { return rollerReason().isEmpty(); }
+    public boolean feed() { return feedReason().isEmpty(); }
 }
