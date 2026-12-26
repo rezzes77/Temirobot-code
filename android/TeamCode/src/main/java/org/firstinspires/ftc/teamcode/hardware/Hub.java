@@ -17,9 +17,10 @@ import org.firstinspires.ftc.teamcode.core.Inputs;
 import org.firstinspires.ftc.teamcode.core.OutputGuard;
 import org.firstinspires.ftc.teamcode.drive.Odometry;
 import org.firstinspires.ftc.teamcode.scoring.Mechanisms;
+import org.firstinspires.ftc.teamcode.scoring.GameMechanismInterface;
 
 /** Only owner of HardwareMap. No writes in construction, inspection, or read(). */
-public final class Hub implements OutputGuard.Sink {
+public final class Hub implements OutputGuard.Sink, GameMechanismInterface.PresenceSensor {
     private final HardwareMap map;
     public final Profile p;
     public final Ports ports;
@@ -151,7 +152,8 @@ public final class Hub implements OutputGuard.Sink {
     public String navigationStatus() {
         return (imu!=null ? "IMU" : "NO IMU")+" / "+(ports.ok(Role.CLEAR) ? "PORT OK" : ports.block(Role.CLEAR));
     }
-    private Boolean digital(Role r) {
+    @Override public Boolean readPresence(Role r) {
+        if (r==null || !r.type().equals("DIGITAL") || p.wheelsByName) return null;
         if (!ports.ok(r)) return null;
         DigitalChannel channel=(DigitalChannel)device(r);
         if (channel.getMode()!=DigitalChannel.Mode.INPUT) return null;
@@ -182,10 +184,7 @@ public final class Hub implements OutputGuard.Sink {
         if ((mode==Mode.AUTO || mode==Mode.DRY) && ports.ok(Role.CLEAR))
             in.obstacleCm=((DistanceSensor)device(Role.CLEAR)).getDistance(DistanceUnit.CM);
         if (driveOnly) return;
-        if (p.mechanisms.entrySensor) m.entry=digital(Role.ENTRY);
-        if (p.mechanisms.ballSensor) m.atGate=digital(Role.BALL);
-        if (p.mechanisms.exitSensor) m.exit=digital(Role.EXIT);
-        if (p.mechanisms.homeSensor) m.home=digital(Role.HOME);
+        GameMechanismInterface.sample(p.mechanisms,this,m);
         if (ports.intake() && device(Role.INTAKE) instanceof DcMotorEx)
             m.intakeAmps=((DcMotorEx)device(Role.INTAKE)).getCurrent(CurrentUnit.AMPS);
         if (ports.rollers() && device(Role.LEFT) instanceof DcMotorEx && device(Role.RIGHT) instanceof DcMotorEx) {

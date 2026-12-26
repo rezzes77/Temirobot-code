@@ -8,7 +8,7 @@ import org.firstinspires.ftc.teamcode.intake.Inventory;
  * The caller validates match phase, neutral, drive ownership and the final write lease.
  * Sensor times are monotonic ms in the same domain as nowMs.
  */
-public final class Mechanisms {
+public final class Mechanisms implements GameMechanismInterface {
     public enum Feeder { UNKNOWN, GATE_ONLY, GATE_AND_INTAKE }
 
     public static final class Encoder {
@@ -132,7 +132,7 @@ public final class Mechanisms {
         // A one-use operator observation must still be valid at the first physical write.
         public long confirmUntil = Long.MAX_VALUE;
         public Double gate; // null = NO write. Never substitute zero.
-        public int low, high, collected, released;
+        public int low, high, collected, released, attempts, feedAttempts;
         public boolean ready, feeding, fault, canCollect, ball, reserved, busy;
         public boolean leftOk, rightOk, exact;
         public String state = "DISARMED", reason = "", source = "UNKNOWN";
@@ -158,7 +158,7 @@ public final class Mechanisms {
         inventory = new Inventory(c.capacity, initialOnboard, controlledOutside);
     }
 
-    public Output step(long nowMs, Input i) {
+    @Override public Output step(long nowMs, Input i) {
         out = new Output();
         boolean fire = i.fire && !fireHeld;
         boolean confirm = i.confirmBall && !confirmHeld;
@@ -542,6 +542,8 @@ public final class Mechanisms {
         out.reserved = inventory.reserved();
         out.collected = inventory.collected();
         out.released = inventory.released();
+        out.attempts=inventory.attempts();
+        out.feedAttempts=inventory.feedAttempts();
         wasReady = out.ready;
         return out;
     }

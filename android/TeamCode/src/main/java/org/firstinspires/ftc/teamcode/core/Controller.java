@@ -7,6 +7,7 @@ import org.firstinspires.ftc.teamcode.config.Profile.*;
 import org.firstinspires.ftc.teamcode.core.Inputs.Pad;
 import org.firstinspires.ftc.teamcode.drive.Drive;
 import org.firstinspires.ftc.teamcode.scoring.Mechanisms;
+import org.firstinspires.ftc.teamcode.scoring.GameMechanismInterface;
 import org.firstinspires.ftc.teamcode.scoring.ShotTable;
 import org.firstinspires.ftc.teamcode.vision.VisionSample;
 
@@ -22,7 +23,7 @@ public final class Controller {
     private final Drive drive;
     private final PracticeControl practice;
     private final long start, deadline;
-    private final Mechanisms mechanisms;
+    private final GameMechanismInterface mechanisms;
     private final Route route;
     private final String blocked;
     private boolean armed, neutral, assist, field, lastLeft, lastUp, lastX, assistCancelled;
