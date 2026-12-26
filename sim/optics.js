@@ -306,16 +306,27 @@
     if(pos===-1) pos=ids.length-1;
     move(pos);
   }
-  function load(data) {
+  function load(data,example) {
     const parsed=trace.parse(data);
+    const token=revision;
     stop();
-    log=parsed;
-    message($('eye-error'));
-    summary();filter(parsed.selected);
+    T.stand.replace(()=>{
+      if(token!==revision) return;
+      log=parsed;
+      message($('eye-error'));
+      summary();filter(parsed.selected);
+      T.stand.show(log,example);
+    });
   }
   function demo(key) {
     revision++;
-    load(window.TEMIROBOT_DEMO[key+'Trace']);
+    load(window.TEMIROBOT_DEMO[key+'Trace'],window.TEMIROBOT_DEMO[key+'Stations']);
+  }
+  function stand() {
+    stop();
+    $('stand').open=true;
+    $('stand').scrollIntoView({block:'start'});
+    $('stand').querySelector('summary').focus({preventScroll:true});
   }
   const transport=(id,what,glyph,on)=>e('button',{id,class:glyph==='play'?'icon go':'icon dark',
     type:'button',title:what,'aria-label':what,onclick:on},icon(glyph));
@@ -352,6 +363,7 @@
     $('optics').append(viewIntro('Журнал Limelight','Числа из ColorCheck или TagCheck. Снимки с камеры не сохраняются.','Запись по X  ·  JSONL'),
       group('actions',file,action('eye-open','Открыть JSONL',()=>{ stop();file.click(); },'btn primary','folder'),
         action('eye-colors','Пример с мячами',()=>demo('color')),action('eye-tags','Пример с метками',()=>demo('tag')),
+        action('eye-stand','Сверить с замерами',stand,'btn outline','compare'),
         action('eye-export','Координаты CSV',()=>{ stop();save(log.h.run+'-observations.csv',trace.csv(log),'text/csv;charset=utf-8'); },'btn outline','save'),
         e('a',{class:'link',href:'#log'},'Журнал робота',icon('east'))),
       e('p',{id:'eye-error',class:'error',role:'alert',hidden:true}),
@@ -365,7 +377,7 @@
           e('section',{class:'block',id:'eye-details'})),
         group('stack',e('section',{class:'block',id:'eye-sample'}),
           e('section',{class:'block',id:'eye-breakdown'}))),
-      block(title('Как читать схему'),e('p',{id:'eye-hint'}),
+      T.stand.build(),block(title('Как читать схему'),e('p',{id:'eye-hint'}),
         note('После START в ColorCheck или TagCheck отпустите все кнопки GP1 и нажмите X отдельно. Для закрытия нажмите B. При штатной остановке дождитесь SAVED, затем STOP. Скопируйте файл из temirobot/vision после тренировки. В BallCheck другие кнопки.')));
     $('eye-speed').value='1';
     const resize=new ResizeObserver(redraw);

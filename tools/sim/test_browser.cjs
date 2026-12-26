@@ -228,6 +228,44 @@ exercise(async({page,temp,base,file,root})=>{
 
   await click('#to-optics'); await shown('#eye-view');
   await has('#eye-run',/SIM_COLORS/); await has('#eye-summary',/13,6/);
+  await click('#eye-stand');await shown('#stand-results');
+  await has('#stand-results',/55,2%/);await has('#stand-results',/0,129/);
+  await choose('#stand-pick','1');await has('#stand-results',/Нет кадров/);
+  await choose('#stand-pick','2');assert.ok(await at('#stand-forward_cm').isDisabled());
+  await has('#stand-results',/Пустые кадры/);
+  await choose('#stand-pick','0');await input('#stand-right_cm','27,5');
+  assert.ok(await at('#stand-save').isDisabled());
+  await click('#stand-apply'); await has('#stand-saved',/CSV/);
+  await click('#eye-tags');await shown('#dialog-title');await click('#dialog-close');
+  await has('#eye-run',/SIM_COLORS/);assert.equal(await at('#stand-right_cm').inputValue(),'27.5');
+  const targets=await download('#stand-save','points.csv');
+  assert.ok(targets.includes('BLUE_NECTAR,27.5,-21,100'));
+  const surveyJson=JSON.parse(await download('#stand-report','report.json'));
+  const traceDemo=path.join(demo,'color-trace.jsonl');
+  const fromCli=execFileSync(process.execPath,[path.join(root,'tools/vision/trace_report.cjs'),traceDemo,
+    path.join(temp,'points.csv')],{encoding:'utf8',stdio:['ignore','pipe','pipe']});
+  assert.deepEqual(JSON.parse(fromCli),surveyJson);
+  await click('#stand-new'); await input('#stand-from_ms',300);await input('#stand-until_ms',450);
+  await choose('#stand-target','NONE');await click('#stand-apply');
+  await has('#stand-error',/без наложений/);
+  await input('#stand-from_ms',960);await input('#stand-until_ms',1020);
+  await click('#stand-apply');await gone('#stand-error');await has('#stand-results',/Лишняя цель/);
+  await click('#stand-remove');await click('#dialog-body .primary');await gone('#dialog-title');
+  assert.equal((await download('#stand-save','after.csv')),targets);
+  await at('#stand-file').setInputFiles(path.join(demo,'tag-stations.csv'));await changed('stand-error','Другой код');
+  await at('#stand-file').setInputFiles(path.join(demo,'color-stations.csv'));await gone('#stand-error');
+  await has('#stand-results',/0,129/);
+  const shortTrace=fs.readFileSync(traceDemo,'utf8').trim().split('\n').slice(0,-1).join('\n');
+  await at('#eye-file').setInputFiles(asset('partial.jsonl',shortTrace));
+  await shown('#stand-warning');await gone('#stand-apply');await gone('#stand-actions');
+  await at('#eye-file').setInputFiles(asset('Vfield.jsonl',shortTrace.replace('SIM_COLORS','Vfield')
+    .replace('SYNTHETIC','FIELD')+'\n'+fs.readFileSync(traceDemo,'utf8').trim().split('\n').at(-1)));
+  await gone('#stand-warning');await has('#stand-run',/Vfield/);
+  await choose('#stand-split','test');await choose('#stand-target','NONE');await click('#stand-apply');
+  await has('#stand-results',/Пустые кадры/);
+  await click('#eye-colors');await click('#dialog-body .primary');await gone('#dialog-title');
+  await has('#stand-run',/SIM_COLORS/);await click('#stand summary');
+  console.log('Reference sheet PASS point edit, blackout, invalid CSV, unsaved edits, browser vs Node parity');
   await has('#eye-details',/POLLEN/);await has('#eye-details',/BLUE_NECTAR/);
   await click('#eye-next');await click('#eye-next');
   await has('#eye-details',/В коротком пакете/);
@@ -243,6 +281,7 @@ exercise(async({page,temp,base,file,root})=>{
   const saved=await download('#eye-export','observations.csv');
   assert.ok(saved.includes('RED_NECTAR') && saved.includes('USB') && saved.includes('FROZEN'));
   await click('#eye-tags');await has('#eye-details',/Стабильно/);
+  await click('#eye-stand');await choose('#stand-pick','2');await has('#stand-results',/2,449/);
   await choose('#eye-filter','useful');await has('#eye-run',/SIM_APRILTAG/);
   const tags=await download('#eye-export','poses.csv');
   assert.ok(tags.includes('CLUSTER,30,STABLE') && tags.includes('TAG,31'));
@@ -427,7 +466,7 @@ exercise(async({page,temp,base,file,root})=>{
     for(const key of ['match','crew','runs','season','navigation','log','labels']) {
       await tab(key);await sheet();
       if(key==='log') {
-        await click('#to-optics');await shown('#eye-view');await sheet();await click('#optics .actions a');
+        await click('#to-optics');await shown('#eye-view');await click('#eye-stand');await sheet();await click('#optics .actions a');
         await click('#to-practice');await shown('#obs-source');await sheet();
       }
       if(key==='match') {

@@ -1,0 +1,5 @@
+run,source,mode,split,station,from_ms,until_ms,target,right_cm,down_cm,forward_cm
+SIM_COLORS,SYNTHETIC,COLORS,example,Blue1,0,650,BLUE_NECTAR,27,-21,100
+SIM_COLORS,SYNTHETIC,COLORS,example,Blue2,650,960,BLUE_NECTAR,27,-21,100
+SIM_COLORS,SYNTHETIC,COLORS,example,Floor,1020,1170,NONE,,,
+SIM_COLORS,SYNTHETIC,COLORS,example,Red1,1170,2635,RED_NECTAR,-22,12,100

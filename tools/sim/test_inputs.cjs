@@ -9,6 +9,7 @@ globalThis.document={documentElement:{dataset:{engine:'offline'}}};
 for(const f of ['base','examples','replay','season','study','navigation','reader','demo','marks','crew-demo','validity']) require('../../sim/'+f+'.js');
 require('../../sim/observations.js');
 require('../../sim/trace.js');
+require('../../sim/survey.js');
 const {reader:R,replay:Q,marks:M,observers:O}=Temi;
 const root=path.resolve(__dirname,'../..');
 const read=p=>fs.readFileSync(path.join(root,p),'utf8');
@@ -109,6 +110,66 @@ function observers() {
   check(O.evaluate(O.records([{...first,exits:2}]),logs).details.get('D001').urgent.length>0);
   console.log('Observer forms PASS 29 columns, 8 examples, RC faults, 2 matched TeleOp pairs');
 }
+function survey() {
+  const S=Temi.survey,D=TEMIROBOT_DEMO;
+  const a=Temi.trace.parse(D.colorTrace),b=Temi.trace.parse(D.tagTrace);
+  const near=(x,y,tol=1e-9)=>check(Math.abs(x-y)<tol,String(x)+' vs '+String(y));
+  const color=D.colorStations,tag=D.tagStations;
+  check(color===read('data/demo/color-stations.csv') && tag===read('data/demo/tag-stations.csv'));
+  const [blue,blackout,floor,red]=S.estimate(a,color).stations;
+  check(blue.counts.measured===5 && blue.counts.preview===3 && blue.frames===8);
+  check(blue.covered_ms===359 && blue.longest_gap_ms===100 && blue.first_ms===100);
+  near(blue.errors.angular_deg.p95Abs,.1285902576043);
+  check(blue.errors.position_cm===null && blackout.frames===0 && blackout.first_ms===null);
+  check(blackout.coverage===0 && blackout.longest_gap_ms===310 && blackout.errors.angular_deg===null);
+  check(floor.counts.empty===3 && floor.covered_ms===120 && !floor.expected && !floor.counts.measured);
+  check(red.counts.measured===21 && red.errors.left_deg && red.covered_ms===1035 && red.first_ms===1200);
+  const [nearby,returning,offset]=S.estimate(b,tag).stations;
+  check(nearby.counts.unstable===4 && nearby.counts.noGeometry===1 && nearby.first_ms===200);
+  check(nearby.errors.position_cm.maxAbs===0 && nearby.errors.angular_deg.p95Abs===0);
+  check(returning.counts.missing===1 && returning.counts.noGeometry===1 && returning.longest_gap_ms===350);
+  check(offset.counts.boundary===1 && offset.first_ms===2050 && offset.counts.measured===8);
+  near(offset.errors.position_cm.p95Abs,Math.sqrt(6));near(offset.errors.right_cm.bias,2);
+  near(offset.errors.forward_cm.median,1);near(offset.errors.down_cm.mad,0);
+  check(JSON.stringify(S.estimate(a,S.csv(S.parse(a,color))))===JSON.stringify(S.estimate(a,color)));
+  check(S.parse(b,'\ufeff'+tag).length===3);
+  rejects(()=>S.parse(a,tag));rejects(()=>S.parse(b,color));
+  for(const bad of ['','\n',{},' '.repeat(65537),S.header+'\n',color.replace('Blue1','=42'),
+    color.replace('Blue1','Blue2'),color.replace('example','tune'),color.replace('SYNTHETIC','FIELD'),
+    color.replace('0,650','650,650'),color.replace('0,650','1,651'),color.replace('0,650','-1,650'),
+    color.replace('0,650','0.5,650'),color.replace('0,650','0,100000'),color.replace('2635','2636'),
+    color.replace(',27,',',NaN,'),color.replace(',27,',',+1,'),color.replace(',27,',',1.00005,'),
+    color.replace('27,-21','27,'),color.replace('-21,100','-21,0'),color.replace('-21,100','-21,601'),
+    color.replace('BLUE_NECTAR','C42'),color.replace('NONE,,,','NONE,1,,')]) rejects(()=>S.parse(a,bad));
+  const actual=Temi.trace.parse(D.colorTrace.replace('SYNTHETIC','FIELD').replace('SIM_COLORS','V906f'));
+  const measured=color.replaceAll('SYNTHETIC','FIELD').replaceAll('SIM_COLORS','V906f');
+  rejects(()=>S.parse(actual,measured));
+  check(S.estimate(actual,measured.replaceAll('example','tune')).split==='tune');
+  rejects(()=>S.parse(actual,measured.replaceAll('example','test').replace('test','tune')));
+  for(const end of [{type:'STATE'},{lost:1},{status:'STOP_FAILED'},{error:true},{full:true}])
+    rejects(()=>S.estimate({...a,end:{...a.end,...end}},color));
+  const only=(log,body)=>S.estimate(log,S.header+'\nSIM_COLORS,SYNTHETIC,COLORS,example,X,0,180,'+body).stations[0];
+  check(only(a,'NONE,,,').counts.unexpected===2);
+  const pair=Temi.trace.parse(D.colorTrace.split('\n').map((line,i)=>i===2||i===3?
+    line.replace('["POLLEN",','["BLUE_NECTAR",').replace(',3,1,1,1]',',3,0,1,2]'):line).join('\n'));
+  check(only(pair,'BLUE_NECTAR,27,-21,100').counts.ambiguous===2);
+  const noAngle=Temi.trace.parse(D.colorTrace.replace('-15.1378039,11.5863911','null,null'));
+  check(only(noAngle,'BLUE_NECTAR,27,-21,100').counts.noGeometry===1);
+  near(S.angles([-1,0,1])[0],45);near(S.angles([0,1,1])[1],-45);
+  near(S.separation([179,0],[-179,0]),2);near(S.separation([0,90],[90,90]),0);
+  const series=Array.from({length:20},(_,i)=>i-10);
+  near(S.stats(series).median,-.5);near(S.stats(series).mad,5);near(S.stats(series).p95Abs,9);
+  let seed=378008;
+  const rand=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296);
+  const point=()=>[2*rand()-1,2*rand()-1,.001+rand()];
+  for(let i=0;i<4000;i++) {
+    const a=point(),b=point(),d=a.reduce((v,x,j)=>v+x*b[j],0);
+    const expected=Math.acos(Math.min(1,Math.max(-1,d/(Math.hypot(...a)*Math.hypot(...b)))))*180/Math.PI;
+    near(S.separation(S.angles(a),S.angles(b)),expected,1e-8);
+  }
+  console.log('Station measurements PASS 4000 orientations, intervals, dropouts, empty and ambiguous scenes');
+}
+
 function traces() {
   const T=Temi.trace;
   const array=data=>data.trim().split(/\r?\n/).map(l=>JSON.parse(l));
@@ -366,6 +427,6 @@ function charts() {
   for(const [i,r] of TEMIROBOT_NAV.track.entries()) check(r[0]===100*i && r.length===14 && r.every(Number.isFinite));
 }
 (async()=>{
-  compareSeason();lessons();observers();logs();traces();replays();await labels();charts();
+  compareSeason();lessons();observers();logs();traces();survey();replays();await labels();charts();
   console.log('Board input contracts PASS',count,'checks');
 })().catch(err=>{console.error(err);process.exitCode=1;});

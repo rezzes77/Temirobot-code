@@ -1,0 +1,4 @@
+run,source,mode,split,station,from_ms,until_ms,target,right_cm,down_cm,forward_cm
+SIM_APRILTAG,SYNTHETIC,APRILTAG,example,Near,0,650,C30,4,7,120
+SIM_APRILTAG,SYNTHETIC,APRILTAG,example,Return,920,1930,C30,4,7,120
+SIM_APRILTAG,SYNTHETIC,APRILTAG,example,Offset,1980,2635,C34,60,6,119
