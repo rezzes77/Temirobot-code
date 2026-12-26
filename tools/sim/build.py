@@ -52,10 +52,14 @@ def build_jar(classes, destination):
     ids = re.findall(r'\sid="([^"]+)"', markup)
     require(len(ids)==len(set(ids)), "duplicate HTML id")
     assets = {path for path in re.findall(r'(?:src|href)="([^"]+)"', markup) if not path.startswith("#")}
+    # The compressed event index loads only when the team lookup is first opened.
+    require("'scout-data.js'" in (BOARD/"scout-panel.js").read_text(encoding="utf-8"), "scout asset")
+    assets.add("scout-data.js")
     require(assets == set(names) - {"index.html"}, "sim asset mismatch "+str(assets ^ (set(names)-{"index.html"})))
     require({"examples.js", "season.js", "navigation.js", "floor.js", "study.js", "validity.js", "demo.js", "crew.js",
              "crew.css", "crew-demo.js", "boot.js", "practice.js", "practice.css", "score.css", "score.js", "scoring.js",
              "live.js","drill.js","live.css","live-demo.js",
+             "scout.js","scout-panel.js","scout-data.js","scout.css",
              "observations.js","trace.js","optics.js","optics.css","survey.js","stand.js",
              "profile.js","config.js","wiring.js","wiring.css",
              "lens.js","lens-panel.js","lens.css",

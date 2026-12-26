@@ -49,6 +49,7 @@
 | Проверить результаты зрения | [Числовой журнал](docs/CAMERA_LOG.md), [положение камеры относительно робота](docs/CAMERA_MOUNT.md), [сравнение детекторов](docs/VISION_BENCH.md), [задержка и положение мяча](docs/FLOOR.md), [предыдущий скрипт BB9.5](limelight/black_balls_9.py) |
 | Провести опыт с наблюдателем | [Бланк](sim/index.html#practice), [протокол сравнения](docs/EXPERIMENTS.md), [просмотр CSV](sim/index.html#log), [диагностика](docs/TELEMETRY.md) |
 | Изучить правила и стратегию | [Соответствие TU15](docs/RULES_COMPLIANCE.md), [Team Updates и Q&A](docs/UPDATES_QA.md), [анализ 18 557 реальных протоколов двух выборок](docs/SEASON.md), [тренировочный счёт](sim/index.html#score) |
+| Разобрать игру партнёра | [Команды и матчи](sim/index.html#scout), [пример KZAKQ1 и метод сравнения](docs/SCOUT.md) |
 | Проверить сценарии | [91 200 виртуальных матчей](docs/VIRTUAL_MATCHES.md), [навигация](docs/NAVIGATION.md), [экран серий](sim/index.html#runs), [сравнение методов](docs/ENGINEERING_RESEARCH.md) |
 | Разобрать прежние решения | [Аудит 188 исходников](docs/AUDIT.md), [карта миграции](docs/MIGRATION.md), [история до NEXT](WORKLOG.md) |
 

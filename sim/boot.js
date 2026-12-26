@@ -11,6 +11,7 @@
   sectionNames.wiring='Карта подключений';
   sectionNames.score='Пересчёт очков';
   sectionNames.live='Живая тренировка Duo';
+  sectionNames.scout='Команды и протоколы';
   let page;
   function menu(isOpen) {
     $('pages').classList.toggle('open',isOpen);
@@ -28,7 +29,9 @@
     page=id;
     for(const el of $$('.view')) el.hidden=el.id!==id;
     for(const a of $$('#pages a')) {
-      if(a.hash==='#'+(['practice','optics','mount','wiring','intrinsics'].includes(id)?'log':id==='score'?'season':id==='wheels'?'navigation':id==='live'?'crew':id)) a.setAttribute('aria-current','page');
+      const current=['practice','optics','mount','wiring','intrinsics'].includes(id)?'log':
+        ['score','scout'].includes(id)?'season':id==='wheels'?'navigation':id==='live'?'crew':id;
+      if(a.hash==='#'+current) a.setAttribute('aria-current','page');
       else a.removeAttribute('aria-current');
     }
     document.title=sectionNames[id]+' · Temirobot BIOBUZZ';

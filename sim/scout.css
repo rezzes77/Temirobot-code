@@ -1,0 +1,88 @@
+/* Match review with one compressed event in use. */
+#scout {max-width:1380px}
+#scout .intro .link {flex-shrink:0}
+#to-scout {display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
+.ro-search,.ro-split,.ro-draw,.ro-sides {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap);
+  align-items:start;min-width:0}
+.ro-search {grid-template-columns:minmax(150px,.95fr) minmax(210px,1.2fr) auto minmax(215px,1.3fr) auto;align-items:end;gap:12px}
+.ro-search label,#ro-pairs label,.ro-draw .block {min-width:0}
+#scout input,#scout select {width:100%;min-height:42px;margin-bottom:0}
+#ro-query {display:block;background:#fff;border:1px solid #b7c5c5;border-radius:var(--radius);font-size:15px;font-weight:480;padding:8px 12px;
+  color:var(--ink);margin-top:6px}
+#ro-found {align-self:end;margin-bottom:10px}
+#ro-identity {padding-top:8px}
+#ro-links {margin:0 0 11px auto}
+#ro-pairs {scroll-margin-top:17px}
+#ro-a,#ro-b {min-width:146px}
+#ro-stats {align-items:stretch}
+#ro-stats .block {gap:11px}
+#ro-stats th,#ro-stats td {padding-block:9px}
+#ro-stats tbody th,#ro-detail tbody th {white-space:normal}
+.ro-draw {grid-template-columns:minmax(0,1.1fr) minmax(415px,1fr)}
+.ro-draw .fields {margin-bottom:0}
+#ro-list {position:relative;display:grid;grid-template-columns:minmax(0,1fr);max-height:525px;scrollbar-width:thin;
+  overflow:auto;font-size:14px;font-variant-numeric:tabular-nums}
+.ro-match {border-bottom:1px solid var(--soft);padding:10px 5px;display:grid;gap:5px;
+  grid-template-columns:54px minmax(0,1fr) 89px minmax(0,1fr);font:inherit;line-height:1.3;align-items:center;
+  text-align:center;justify-content:stretch;min-height:44px}
+.ro-match>span:first-child {text-align:left;font-weight:630;overflow-wrap:anywhere}
+.ro-match:focus-visible {outline-offset:-3px}
+.ro-match[aria-pressed=true] {background:#dff2ea;color:#18483f;box-shadow:inset 0 -2px var(--teal)}
+.ro-head {font-size:13px;font-weight:620;position:sticky;top:0;z-index:1;background:white;color:var(--sub)}
+.ro-blue {color:var(--blue)}
+.ro-red {color:var(--red)}
+.ro-duet {display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:2px 10px}
+.ro-duet .ro-highlight {font-weight:700;text-decoration:underline;text-underline-offset:3px}
+#ro-detail {scroll-margin-top:19px}
+#ro-detail table th,#ro-detail table td {padding-block:9px}
+.ro-sides {gap:14px}
+.ro-team {border-top:1px solid var(--line);padding-top:10px;display:grid;grid-template-columns:minmax(0,1fr);gap:11px}
+.ro-sum {display:flex;justify-content:flex-start;align-items:baseline;gap:6px 10px;flex-wrap:wrap}
+.ro-sum h4 {font-size:15px;margin:0}
+.ro-sum strong {font-variant-numeric:tabular-nums;font-size:22px}
+.ro-sum span:not(.ro-blue,.ro-red) {font-size:13px;color:var(--sub)}
+.ro-person {display:grid;gap:4px}
+.ro-person b,.ro-person span {font-size:14px}
+.ro-person small {color:var(--danger)}
+.ro-person span {color:var(--sub);line-height:1.35}
+.ro-team .link {justify-self:start;text-align:left}
+#ro-detail .link {word-break:break-word}
+@media(hover:hover){button.ro-match:hover {background:#edf4f1}}
+@media(max-width:1160px) {
+  .ro-search {grid-template-columns:minmax(150px,1fr) minmax(160px,1fr) auto minmax(206px,1.2fr)}
+  #ro-found {grid-column:1/-1;margin:0}
+  #ro-links {width:100%;margin:0}
+  .ro-draw {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ro-match {grid-template-columns:42px minmax(0,1fr) 77px minmax(0,1fr);gap:5px}
+  .ro-sides {gap:8px}
+}
+@media(max-width:900px) {
+  .ro-search {grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto}
+  .ro-search label:last-of-type {grid-column:1/3}
+  #ro-found {grid-column:auto;max-width:106px;margin-bottom:3px}
+  .ro-split,.ro-draw {grid-template-columns:minmax(0,1fr)}
+  #ro-list {max-height:395px}
+}
+@media(max-width:610px) {
+  #scout {gap:13px}
+  .ro-search {grid-template-columns:minmax(0,1fr) auto}
+  .ro-search label:first-child,.ro-search label:last-of-type,#ro-found {grid-column:1/-1}
+  #ro-found {max-width:none}
+  #scout .fields select {min-width:0}
+  #ro-pairs {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  #ro-pairs strong {grid-column:1/-1}
+  #ro-export {padding:5px 6px}
+  #ro-stats thead th {font-size:12px}
+  #ro-stats tbody td {white-space:normal}
+  .ro-match {font-size:13px;grid-template-columns:39px minmax(0,1fr) 68px minmax(0,1fr);gap:2px;padding-inline:1px}
+  .ro-head {font-size:12px}
+  #ro-stats th,#ro-stats td {font-size:13px;padding-inline:3px}
+}
+@media(max-width:415px) {
+  #ro-pairs {grid-template-columns:minmax(0,1fr)}
+  .ro-team .link {font-size:13px}
+  #ro-stats tbody td {font-size:12px}
+  #ro-detail table th,#ro-detail table td {padding-inline:3px;font-size:12px}
+  #ro-detail .actions {flex-direction:column;align-items:start}
+  #ro-copy {font-size:13px;padding:7px 10px}
+}

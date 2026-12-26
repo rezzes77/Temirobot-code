@@ -281,7 +281,11 @@
     populate();
   }
   T.modules.score={init};
-  T.score={open(game) {
+  T.score={archive(match) {
+    const next=S.sheet(match.state,match.kind);
+    S.evaluate(next);
+    replace(next,'Копия · '+match.code+' '+match.label+(match.clean?'':' · особые отметки'));
+  },open(game) {
     try {
       const next=S.transfer(game);
       replace(next,'Копия повтора · старт '+next.seed);

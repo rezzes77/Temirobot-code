@@ -81,6 +81,7 @@ def simulator():
             for js in sorted((ROOT/"sim").glob("*.js")):
                 run("node","--check",js)
             run("node","--max-old-space-size=96","tools/sim/test_inputs.cjs")
+            run("node","--max-old-space-size=64","tools/season/test_scout.cjs",sys.executable)
             run("node","--max-old-space-size=64","tools/vision/test_mount.cjs")
             run("node","--max-old-space-size=64","tools/test_wheels.cjs")
             return
@@ -194,6 +195,7 @@ def python_tests():
     run(sys.executable,"-B","tools/navigation_plot.py","--check")
     run(sys.executable,"-B","tools/season/test_season.py","-q")
     run(sys.executable,"-B","tools/season/render.py","--check")
+    run(sys.executable,"-B","tools/season/scout.py","--check")
     run(sys.executable,"-B","-m","unittest","discover","-s","tools","-p","test_analysis.py","-v")
     run(sys.executable,"-B","tools/matches.py")
     run(sys.executable,"-B","tools/replay.py","data/demo/robot.csv","--run","D001")

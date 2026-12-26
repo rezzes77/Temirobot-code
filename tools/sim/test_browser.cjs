@@ -234,6 +234,44 @@ exercise(async({page,temp,base,file,root})=>{
       await click('#season-out .link');await has('#dialog-body',/p50/);await click('#dialog-close');
     }
   }
+  await click('#to-scout');await shown('#ro-copy');await has('#ro-identity',/KZAKQ1.*Матчей 47/);
+  assert.equal(await at('#ro-event option').count(),624);
+  assert.equal(await at('#ro-a').inputValue(),'23088');assert.equal(await at('#ro-b').inputValue(),'39033');
+  await has('#ro-stats',/3 \/ 5/);await has('#ro-links',/В паре 1 · соперники 0/);
+  for(const [filter,n] of [['all',37],['a',5],['b',5],['flagged',4],['versus',0],['pair',1]]) {
+    await choose('#ro-filter',filter);
+    assert.equal(await at('#ro-list button').count(),n);
+    if(filter==='flagged')await has('#ro-detail',/Матч исключён/);
+    if(!n) {await gone('#ro-copy');await has('#ro-detail',/нет матчей/);}
+  }
+  await has('#ro-detail',/KZAKQ1 · Q1/);
+  const plan=await download('#ro-export','plan.txt');
+  assert.match(plan,/№ 23088 · матчей для сравнения 3 из 5/);
+  assert.match(plan,/KZAKQ1\/qualifications\/1/);assert.match(plan,/Синие · 53/);
+  await click('#ro-copy');await shown('#score');await has('#sc-status',/Копия · KZAKQ1 Q1/);
+  await has('#sc-total-0',/^25$/);await has('#sc-total-1',/^53$/);
+  await click('#sc-telePark-0-plus');await has('#sc-total-0',/^30$/);
+  await tab('season');await click('#to-scout');await has('#ro-list',/25 : 53/);
+  await click('#ro-copy');await has('#dialog-title',/Заменить/);await click('#dialog-close');await shown('#scout');
+  await click('#ro-copy');await click('#dialog .primary');await has('#sc-total-0',/^25$/);
+  await click('#sc-example');await has('#sc-total-0',/^80$/);
+  await tab('season');await click('#to-scout');
+  await choose('#ro-filter','all');await choose('#ro-stage','P');
+  assert.equal(await at('#ro-list button').count(),10);
+  await at('#ro-list button').last().click();await has('#ro-detail',/KZAKQ1 · P10/);
+  assert.match(await at('#ro-detail a').getAttribute('href'),/playoff\/10\/1$/);
+  await click('#ro-detail .ro-team button');await has('#ro-links',/В паре [1-9]/);
+  await input('#ro-query','KZASN2');await click('#ro-find');await shown('#ro-error');await gone('#ro-display');
+  await choose('#ro-set','extra');await shown('#ro-copy');await has('#ro-identity',/KZASN2/);
+  await choose('#ro-stage','P');await has('#ro-detail',/KZASN2 · F1/);
+  assert.equal(await at('#ro-list button').count(),2);
+  await choose('#ro-set','main');await shown('#ro-error');await gone('#ro-copy');
+  await input('#ro-query','#23088');await click('#ro-find');await shown('#ro-copy');
+  await choose('#ro-event','KZAKQ1');await shown('#ro-copy');await has('#ro-identity',/KZAKQ1/);
+  await choose('#ro-stage','Q');assert.equal(await at('#ro-a').inputValue(),'23088');
+  await choose('#ro-b','23088');assert.notEqual(await at('#ro-a').inputValue(),'23088');
+  await input('#ro-query','');await click('#ro-find');await shown('#ro-copy');await has('#ro-shown',/37/);
+  console.log('Offline team search, partner filters, plan, score copy, finals and changed source PASS');
   await tab('navigation');await click('#nav-play');
   await page.waitForFunction(()=>+document.getElementById('nav-slider').value>207);
   await selectRange('#nav-slider',0);
@@ -650,6 +688,8 @@ exercise(async({page,temp,base,file,root})=>{
         await click('#wh-detail summary');await click('#wheels a');await shown('#nav-plot');
       }
       if(key==='season') {
+        await click('#to-scout');await shown('#ro-copy');await sheet();
+        await click('#scout .intro a');await shown('#to-score');
         await click('#to-score');await shown('#sc-review');await sheet();
         await click('#sc-telePark-0-plus');await has('#sc-rp-0',/^4 RP$/);await sheet();
         await click('#sc-example');await click('#dialog .primary');
