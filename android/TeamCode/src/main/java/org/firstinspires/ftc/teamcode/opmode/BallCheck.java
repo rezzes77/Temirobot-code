@@ -99,7 +99,7 @@ public final class BallCheck extends DiagnosticMode {
         if (releasedFor!=id || !running()) return;
         releasedFor=-1;
         try {
-            Limelight3A camera=hardwareMap.tryGet(Limelight3A.class,NAME);
+            Limelight3A camera=inspectionLimelight();
             if (camera==null) { state="Missing limelight / check FTC configuration"; return; }
             if (!running()) return;
             owner=id;

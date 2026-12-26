@@ -45,7 +45,7 @@ def compile_core(out):
 def jvm(out):
     compile_core(out)
     tests=TESTS.copy()
-    tests.extend(["tests.VisionFlowTest", "tests.RulesTest", "tests.SeasonOracle"])
+    tests.extend(["tests.VisionFlowTest","tests.SeasonVisionTest","tests.RulesTest","tests.SeasonOracle"])
     for name in tests:
         run("java","-ea","-cp",out,name)
     run("java","-ea","-cp",out,"tests.SeasonOracle","data/nonadvancement/scores.csv.gz")
@@ -90,6 +90,8 @@ def sdk(out):
     run(*JAVAC,"-cp",cp,"-d",out,*main,*tests,ROOT/"tests/mechanisms/Fixture.java",*contracts)
     if contracts:
         run("java","-ea","-cp",str(out)+os.pathsep+cp,"tests.sdk.HubContract")
+        run("java","-ea","-cp",str(out)+os.pathsep+cp,
+            "com.qualcomm.hardware.limelightvision.SeasonPacketTest")
     print("TeamCode files",len(main),"SDK test classes",len(tests))
     run("java","-ea","-cp",str(out)+os.pathsep+cp,"org.junit.runner.JUnitCore",
         "org.firstinspires.ftc.teamcode.SdkContractTest","org.firstinspires.ftc.teamcode.camera.TagAdapterTest")
@@ -120,10 +122,18 @@ def check_venv():
 def vision(out):
     check_venv()
     run(PY,"-B","tools/vision/test_ll_monitor.py","-v")
+    run(PY,"-B","tools/vision/field_eval.py","--self-test")
+    colors=out/"season-colors.jsonl"
+    run(PY,"-B","tools/vision/season_eval.py","--check","--packets",colors)
+    tags=out/"tags.jsonl"
+    run(PY,"-B","tools/vision/tag_bench.py","--check","--packets",tags)
     packets=out/"limelight9.jsonl"
     run(PY,"-B","tools/vision/check_black_9.py","--packets",packets)
     cp=classpath(out)
     run(*JAVAC,"-cp",cp,"-d",out,JAVA/"vision/LimelightBalls.java",ROOT/"tests/sdk/LLPacketTest.java")
+    run(*JAVAC,"-cp",cp,"-sourcepath",JAVA.parents[3],"-d",out,ROOT/"tests/sdk/SeasonPacketTest.java")
+    run("java","-ea","-cp",str(out)+os.pathsep+cp,
+        "com.qualcomm.hardware.limelightvision.SeasonPacketTest",colors,tags)
     run("java","-ea","-cp",str(out)+os.pathsep+cp,
         "com.qualcomm.hardware.limelightvision.LLPacketTest",packets)
     desktop=ensure(CACHE/DESKTOP,LIBS[DESKTOP],False)
@@ -237,7 +247,9 @@ def main():
                 for row in body.splitlines():
                     if row.startswith(("Replay PASS","Soak PASS","Mac worst","CoreTest PASS","NamedDriveTest PASS","ManualTest PASS","MatchTest PASS","OK (","IntegratedMatch PASS","Integrated trace","Integrated viewer",
                             "MechanismsTest PASS","VisionTest PASS","VisionFlowTest PASS","HubContract PASS",
-                            "LimelightBallsTest PASS","LLPacketTest PASS","Black9 PASS","Ran ","SOURCE ZIP")):
+                            "LimelightBallsTest PASS","LLPacketTest PASS","SeasonPacketTest PASS",
+                            "Season stream","SeasonVision PASS","TagBench PASS","Tag pixels","SeasonVisionTest PASS","FieldEval PASS",
+                            "RulesTest","SeasonOracle PASS","Black9 PASS","Ran ","SOURCE ZIP")):
                         print(" ",row)
     return result
 

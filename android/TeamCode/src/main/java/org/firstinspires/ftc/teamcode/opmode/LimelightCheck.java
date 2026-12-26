@@ -1,0 +1,118 @@
+package org.firstinspires.ftc.teamcode.opmode;
+
+import com.qualcomm.robotcore.hardware.Gamepad;
+import org.firstinspires.ftc.teamcode.camera.LimelightManager;
+import org.firstinspires.ftc.teamcode.config.LimelightConfig.Mode;
+import org.firstinspires.ftc.teamcode.rules.BioBuzz.Element;
+import org.firstinspires.ftc.teamcode.vision.AprilTagLocalization.Cluster;
+import org.firstinspires.ftc.teamcode.vision.AprilTagLocalization.Member;
+import org.firstinspires.ftc.teamcode.vision.ColorDetections;
+
+/** No motor/session access. Read only the selected slot after explicit A. */
+abstract class LimelightCheck extends DiagnosticMode {
+    private final Mode mode;
+    private LimelightManager stream;
+    private int released=-1, owner=-1;
+    private String status="OFF";
+    private Element filter=Element.UNKNOWN;
+
+    LimelightCheck(Mode mode) { this.mode=mode; }
+    private static long now() { return System.nanoTime()/1_000_000L; }
+
+    @Override final void handleInput() {
+        Gamepad g=gamepad1;
+        int id=g.getGamepadId();
+        if (id<0 || (owner>=0 && id!=owner) || g.b || g.circle || g.start || g.back || g.guide
+                || g.ps || g.share || g.options || !running()) {
+            release();
+            return;
+        }
+        if (stream!=null) {
+            if (g.dpad_up) filter=Element.POLLEN;
+            else if (g.dpad_left) filter=Element.RED_NECTAR;
+            else if (g.dpad_right) filter=Element.BLUE_NECTAR;
+            else if (g.dpad_down) filter=Element.UNKNOWN;
+            stream.poll(now());
+            status=stream.note();
+            return;
+        }
+        double dead=profile().deadband;
+        if (g.x || g.square || g.y || g.triangle || g.left_bumper || g.right_bumper
+                || g.left_stick_button || g.right_stick_button || g.dpad_left || g.dpad_up
+                || g.dpad_right || g.dpad_down || !(Math.abs(g.left_stick_x)<=dead
+                && Math.abs(g.left_stick_y)<=dead && Math.abs(g.right_stick_x)<=dead
+                && Math.abs(g.right_stick_y)<=dead && g.left_trigger<.1 && g.right_trigger<.1)) {
+            released=-1; return;
+        }
+        if (!g.a && !g.cross) { released=id; return; }
+        if (released!=id) return;
+        released=-1;
+        try {
+            stream=LimelightManager.sdk(inspectionLimelight(),profile().limelight,mode);
+            if (!running() || !stream.start()) { release(); status="USB / START FAILED"; return; }
+            owner=id;
+            status="WAIT_USB";
+        } catch (RuntimeException error) {
+            release(); status="Check "+profile().limelight.name+" / "+error.getClass().getSimpleName();
+        }
+    }
+
+    @Override final void report() {
+        telemetry.addLine("GP1 release, A read, B close | no motion");
+        telemetry.addData("Expected slot",profile().limelight.slot(mode)+" "+mode);
+        telemetry.addData("State",status);
+        if (stream==null) return;
+        long t=now();
+        telemetry.addData("Actual slot / valid",stream.actualSlot()+" / "+stream.nativeValid(t));
+        telemetry.addData("New results Hz / age ms","%.1f / %d",stream.receiveHz(),stream.age(t));
+        telemetry.addData("Fresh / repeats / rejects / lost","%d / %d / %d / %d",stream.freshFrames(),
+                stream.repeats(),stream.drops(),stream.interruptions());
+        if (mode==Mode.COLORS) colors(t); else tags(t);
+    }
+
+    private void colors(long t) {
+        telemetry.addLine("Dpad up P / left R / right B / down ALL");
+        ColorDetections c=stream.display(t);
+        if (c==null) return;
+        telemetry.addData("Filter",filter==Element.UNKNOWN ? "ALL" : filter.name());
+        telemetry.addData("Frame / total",c.sequence+" / "+c.total);
+        if (!c.compact) telemetry.addData("P / R / B","%d / %d / %d",c.count(Element.POLLEN),
+                c.count(Element.RED_NECTAR),c.count(Element.BLUE_NECTAR));
+        if (c.total>c.visible()) telemetry.addLine("Only first "+c.visible()+" positions available");
+        for (int i=0;i<c.visible();i++) {
+            ColorDetections.Detection d=c.at(i);
+            if (filter!=Element.UNKNOWN && filter!=d.type) continue;
+            String key=(i+1)+" "+d.type;
+            if (c.compact) telemetry.addData(key,"u %.3f v %.3f Q %.2f",d.u,d.v,d.confidence);
+            else telemetry.addData(key,"%.0f,%.0f px d%.1f Q%.2f",d.xPx,d.yPx,d.diameterPx,d.confidence);
+            if (d.ray!=null) telemetry.addData("Ray "+(i+1)+" deg est.","left %+.1f up %+.1f",
+                    d.ray.leftDeg,d.ray.upDeg);
+        }
+    }
+
+    private void tags(long t) {
+        telemetry.addLine("36h11 | sticker center only | no FIELD pose");
+        for (int i=0;i<4;i++) {
+            Cluster c=stream.cluster(t,i);
+            if (c==null) continue;
+            telemetry.addData("IDs "+c.first+"-"+(c.first+3),"%s %d%% Q%.2f",c.state,c.percent,c.confidence);
+            if (c.hasStickerCenter())
+                telemetry.addData("R/D/F cm "+c.first,"%+.1f %+.1f %.1f  err %.1f",c.right,c.down,c.forward,c.residualCm);
+        }
+        for (int i=0;i<stream.members(t) && i<8;i++) {
+            Member m=stream.member(t,i);
+            if (m.hasImageCenter()) telemetry.addData("Tag "+m.id+" image px","%.1f %.1f | %.2f%%",
+                    m.xPx,m.yPx,m.areaPercent);
+            else telemetry.addData("Tag "+m.id+" crosshair px","%+.1f %+.1f | %.2f%%",
+                    m.offsetXPx,m.offsetYPx,m.areaPercent);
+        }
+    }
+
+    @Override final void release() {
+        if (stream!=null) {
+            stream.close();
+            status=stream.note();
+        }
+        stream=null; owner=released=-1; filter=Element.UNKNOWN;
+    }
+}

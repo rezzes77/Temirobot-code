@@ -1,0 +1,72 @@
+{
+  "format": "Temirobot manual setup v1",
+  "directImport": false,
+  "device": "limelight",
+  "reservedSlots": [
+    0,
+    9
+  ],
+  "pollHz": 30,
+  "maxAgeMs": 180,
+  "colors": {
+    "slot": 1,
+    "name": "NEXT BB26.2",
+    "pipeline": "Python SnapScript",
+    "size": [
+      320,
+      240
+    ],
+    "orientation": "upright, unmirrored, full frame",
+    "script": "biobuzz.py",
+    "scriptSha256": "bab18806c929fad557406902a2cd14c3c8c6fb0db62117eee423e36e74e1a1fd",
+    "signature": 7602,
+    "values": 32,
+    "previewValues": 8,
+    "overlay": {
+      "ALL": 0,
+      "POLLEN": 1,
+      "RED_NECTAR": 2,
+      "BLUE_NECTAR": 3
+    }
+  },
+  "tags": {
+    "slot": 2,
+    "name": "NEXT BIOBUZZ 36h11",
+    "pipeline": "Fiducial",
+    "family": "36h11",
+    "markerMm": 82.55,
+    "ids": [
+      30,
+      31,
+      32,
+      33,
+      34,
+      35,
+      36,
+      37,
+      38,
+      39,
+      40,
+      41,
+      42,
+      43,
+      44,
+      45
+    ],
+    "fixedFieldMap": false,
+    "enable3D": true,
+    "orientation": "upright, unmirrored, full frame",
+    "suggestedSizes": [
+      [
+        640,
+        480
+      ],
+      [
+        960,
+        720
+      ]
+    ],
+    "output": "Fiducial t6t_cs"
+  },
+  "assumeMount": false
+}

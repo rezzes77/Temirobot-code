@@ -3,6 +3,7 @@ package org.firstinspires.ftc.teamcode.hardware;
 import java.util.Locale;
 import java.util.function.DoubleSupplier;
 import com.qualcomm.hardware.rev.RevHubOrientationOnRobot;
+import com.qualcomm.hardware.limelightvision.Limelight3A;
 import com.qualcomm.robotcore.hardware.*;
 import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
@@ -73,6 +74,8 @@ public final class Hub implements OutputGuard.Sink {
     }
     private Object device(Role r) { return ports.found.get(r).handle; }
     public WebcamName webcam() { return ports.ok(Role.CAMERA) ? (WebcamName)device(Role.CAMERA) : null; }
+    /** Explicit read request only. Do not start a USB camera during Hub discovery or INIT. */
+    public Limelight3A limelight() { return map.tryGet(Limelight3A.class,p.limelight.name); }
     /** Only the raw tag diagnostic may look at an unconfirmed camera by name. */
     public WebcamName inspectionCamera() {
         if (mode!=Mode.INSPECT || !ports.conflict.isEmpty() || !ports.found.containsKey(Role.CAMERA)) return null;

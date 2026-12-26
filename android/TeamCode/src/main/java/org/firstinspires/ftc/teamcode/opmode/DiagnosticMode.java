@@ -1,6 +1,7 @@
 package org.firstinspires.ftc.teamcode.opmode;
 
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
+import com.qualcomm.hardware.limelightvision.Limelight3A;
 import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
 import org.firstinspires.ftc.teamcode.config.Profile;
 import org.firstinspires.ftc.teamcode.config.Profile.Plan;
@@ -16,6 +17,7 @@ abstract class DiagnosticMode extends LinearOpMode {
     private long deadline, nextDisplay;
 
     final Profile profile() { return hub.p; }
+    final Limelight3A inspectionLimelight() { return hub.limelight(); }
     final WebcamName inspectionCamera() { return hub.inspectionCamera(); }
     final void readings(Role... roles) {
         for (Role role:roles) telemetry.addData(role.name(),hub.inspectionReading(role));

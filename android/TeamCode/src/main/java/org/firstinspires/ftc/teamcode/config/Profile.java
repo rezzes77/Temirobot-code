@@ -46,6 +46,7 @@ public final class Profile {
     public int benchMs;
     public Mechanisms.Config mechanisms = new Mechanisms.Config();
     public final CameraConfig camera = new CameraConfig();
+    public final LimelightConfig limelight = LimelightConfig.standard();
     public final Lane red = new Lane(), blue = new Lane();
 
     /** Independent, straight, measured lanes. Positive x forward. No assumed mirror. */

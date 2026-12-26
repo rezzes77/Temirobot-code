@@ -58,7 +58,7 @@ def compile_java(jar, out, android):
     files.extend([LEGACY / "BlackBallTracker.java", LEGACY / "BlackBallConfig.java"])
     files.extend(sorted(Path(__file__).resolve().parent.glob("*.java")))
     subprocess.run(["javac", "--release", "8", "-encoding", "UTF-8", "-Xlint:-options",
-                    "-d", out, "-cp", os.pathsep.join(classpath), *files], check=True)
+                    "-sourcepath", SRC.parents[3], "-d", out, "-cp", os.pathsep.join(classpath), *files], check=True)
     return ["java", *options, f"-Djava.io.tmpdir={out}", "-cp", os.pathsep.join([str(out), *classpath])]
 
 

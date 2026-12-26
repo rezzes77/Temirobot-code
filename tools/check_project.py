@@ -39,7 +39,14 @@ def check():
                                       code, flags=re.M), "SDK leaked into JVM "+path.name)
             require("import tests." not in code and "Thread.sleep(" not in code, path.name)
             require(not re.search(r"\b(java\.net|Socket|HttpClient|Retrofit)\b",code),path.name)
-            require("Limelight3A" not in code or path==JAVA/"opmode/BallCheck.java",path.name)
+            require("Limelight3A" not in code or str(path.relative_to(JAVA)) in (
+                "opmode/BallCheck.java","opmode/DiagnosticMode.java","hardware/Hub.java",
+                "camera/LimelightManager.java"),path.name)
+            if path.name!="Hub.java":
+                require(not re.search(r"\bhardwareMap\s*\.\s*(tryGet|get)\(",code),path.name)
+            require(not re.search(r"\.(uploadPipeline|uploadFieldmap|uploadPython|deleteSnapshots?)\(",code),path.name)
+            if path.name!="BallCheck.java":
+                require(".pipelineSwitch(" not in code,path.name)
         for annotation,params in re.findall(r"@(Autonomous|TeleOp)\s*\((.*?)\)",code,re.S):
             if "@Disabled" in code:
                 skipped.append(path.name)
@@ -59,6 +66,8 @@ def check():
         "Temirobot ShooterCheck":("TeleOp","Diagnostics"),
         "Temirobot VisionCheck":("TeleOp","Diagnostics"),
         "Temirobot BallCheck":("TeleOp","Diagnostics"),
+        "Temirobot ColorCheck":("TeleOp","Diagnostics"),
+        "Temirobot TagCheck":("TeleOp","Diagnostics"),
         "Temirobot AutoCheck":("TeleOp","Diagnostics"),
         "Temirobot DryRun":("TeleOp","Diagnostics")},str(names))
     require("PortCheck.java" in skipped,"PortCheck must stay disabled in the portable build")
