@@ -36,7 +36,7 @@ def menu():
 
 
 def compile_core(out):
-    src=[f for pkg in ("config","core","drive","intake","scoring","vision","rules","navigation")
+    src=[f for pkg in ("config","core","drive","intake","scoring","vision","rules","navigation","strategy")
          for f in sorted((JAVA/pkg).glob("*.java"))]
     tests=sorted(f for f in (ROOT/"tests").glob("*/*.java") if f.parent.name!="sdk")
     run(*JAVAC,"-d",out,*src,*tests)
@@ -46,7 +46,7 @@ def jvm(out):
     compile_core(out)
     tests=TESTS.copy()
     tests.extend(["tests.InventoryProofTest","tests.DuoTest","tests.RecorderTest","tests.NavigationTest","tests.NavigationBench",
-                  "tests.VisionFlowTest","tests.SeasonVisionTest",
+                  "tests.StrategyTest","tests.VisionFlowTest","tests.SeasonVisionTest",
                   "tests.RulesTest","tests.SeasonOracle"])
     for name in tests:
         run("java","-ea","-cp",out,name)

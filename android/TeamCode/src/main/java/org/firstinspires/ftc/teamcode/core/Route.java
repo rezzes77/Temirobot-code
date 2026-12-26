@@ -6,6 +6,7 @@ import org.firstinspires.ftc.teamcode.config.Profile.Plan;
 import org.firstinspires.ftc.teamcode.config.Ports;
 import org.firstinspires.ftc.teamcode.drive.Drive;
 import org.firstinspires.ftc.teamcode.scoring.Mechanisms;
+import org.firstinspires.ftc.teamcode.strategy.StrategyEngine;
 import org.firstinspires.ftc.teamcode.vision.VisionSample;
 
 /**
@@ -30,7 +31,7 @@ public final class Route {
     public boolean pollenMode() { return stage == Stage.PICKUP; }
     public String stage() { return stage.name(); }
     public static boolean budget(long remaining, int next, int park, int margin) {
-        return next > 0 && park > 0 && margin > 0 && remaining > (long) next + park + margin;
+        return StrategyEngine.fits(remaining,next,park,margin);
     }
     public static String block(Profile p, Ports ports, Plan plan) {
         if (plan == null || plan == Plan.HOLD) return "HOLD";

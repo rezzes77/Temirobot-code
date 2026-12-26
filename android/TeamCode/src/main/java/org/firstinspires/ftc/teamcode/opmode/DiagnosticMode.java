@@ -39,6 +39,7 @@ abstract class DiagnosticMode extends LinearOpMode {
     private static String status(String block) { return block.isEmpty() ? "Profile checks passed" : block; }
 
     abstract void report();
+    void beforeStart() {}
     void handleInput() {}
     void release() {}
     private static long nowMs() { return System.nanoTime()/1000000L; }
@@ -63,6 +64,7 @@ abstract class DiagnosticMode extends LinearOpMode {
                 long beforeCheck=nowMs();
                 if (!opModeInInit()) break;
                 start=beforeCheck;
+                beforeStart();
                 display(false);
                 idle();
             }
