@@ -213,6 +213,8 @@ public final class Durability {
         Slots s=new Slots();
         r.liveClock=s;
         boolean injected=false;
+        String cut="";
+        long returned=0;
         try {
             while (true) {
                 if (event.gap() && s.next>=event.at && !injected) { s.gap(); injected=true; }
@@ -223,6 +225,8 @@ public final class Durability {
                 workTele.add(System.nanoTime()-start);
                 if (c.halt) {
                     ok(c.quiet(),"halt active");
+                    returned=s.getAsLong();
+                    cut=c.cutDetail;
                     break;
                 }
                 ok(t<MatchTimer.TELEOP_MS-r.p.stopMarginMs && c.expiresMs<=MatchTimer.TELEOP_MS-r.p.stopMarginMs,
@@ -237,8 +241,13 @@ public final class Durability {
         int finish=s.now;
         if (finish<event.at || !event.reason.equals(r.guard.reason)) {
             coldHalts++;
+            System.out.printf(Locale.ROOT,"unexpected round=%d event=%s guard=%s tick=%d returned=%d cut=%s "
+                    +"peakPeriodMs=%d worstWorkUs=%d zeroFailures=%d%n",n+1,event,r.guard.reason,finish,
+                    returned,cut.isEmpty()?"-":cut,log.max,log.worstWork,r.guard.zeroFailures);
             ok(paced && Arrays.asList("DEADLINE_OR_GAP","STALE_OR_STOP","INIT_EXPIRED","STOP_AFTER_WRITE")
                     .contains(r.guard.reason),"unexpected halt "+r.guard.reason+" @" +finish);
+            if (!r.guard.reason.equals("DEADLINE_OR_GAP"))
+                ok(cut.startsWith("LEASE_"),"unexplained interlock refusal "+cut);
         }
         boolean duringOpening=r.homes==2*r.opens-1;
         if (duringOpening) heldStops++;

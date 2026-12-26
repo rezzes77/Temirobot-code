@@ -75,6 +75,7 @@ public final class Recorder implements AutoCloseable {
         lastCollected=m.collected; lastReleased=m.released; lastAttempts=m.attempts; lastFeeds=m.feedAttempts;
         lastCamera=camera; lastQuiet=quiet; lastArmed=c.authorized;
         String state=end ? "CLOSED" : (c.halt ? "HALT_" : "")+c.state+"_"+m.state;
+        if (!end && c.halt && !c.cutDetail.isEmpty()) state+="_CUT_"+c.cutDetail;
         boolean observed=!"UNKNOWN".equals(m.source);
         long age=i.cameraAgeMs>=0 ? i.cameraAgeMs : c.issuedMs-i.vision.timeMs;
         ColorDetections f=i.colors;

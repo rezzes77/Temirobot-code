@@ -50,6 +50,18 @@
   const format=(v,places=0,unit='')=>Number.isFinite(v)?num(v,places)+unit:'—';
   const loadText=r=>r.low==null?'—':r.low===r.high?String(r.low):r.low+'–'+r.high;
   const stamp=ms=>Math.floor(ms/60000)+':'+String(Math.floor(ms/1000)%60).padStart(2,'0')+'.'+String(ms%1000).padStart(3,'0');
+  function interlock(row) {
+    if(!row?.state.startsWith('HALT_'))return '';
+    const timed=/_CUT_(LEASE|CLOCK)_(-?\d{1,10})_(-?\d{1,4})_([0-8])$/.exec(row.state);
+    const other=/_CUT_(LIVE|VETO|HOLD|BLOCK)_([0-8])$/.exec(row.state);
+    if(!timed&&!other)return '';
+    let reason;
+    if(timed)reason=timed[1]==='CLOCK'?'Часы показали время раньше начала такта.':
+      'Срок команды истёк. Возраст '+timed[2]+' мс при лимите '+timed[3]+' мс.';
+    else reason={LIVE:'Проверка разрешения перед записью не прошла. Проверьте STOP, связь, время и геймпады.',
+      VETO:'Управление изменилось во время записи.',HOLD:'Кнопка проверки отпущена.',BLOCK:'Нет разрешения на запись.'}[other[1]];
+    return reason+' Вызовов до остановки в этом такте · '+(timed||other).at(-1)+'. Аварийная запись нулей считается отдельно.';
+  }
   const read=(r,k,type)=>{
     if(r[k]==null) return null;
     if(type==='work') return r[k]/1000;
@@ -125,7 +137,9 @@
   function describeSample() {
     const r=run.rows[idx],missing='—';
     const title=group('row flow',e('strong',null,r.state),e('span',{class:'tag'},(idx+1)+' / '+run.rows.length));
-    const hint=[r.reason,r.inventory,r.cam].filter(x=>x && Object.hasOwn(notices,x)).map(x=>notices[x]);
+    const cut=interlock(r.state==='CLOSED' ? run.rows[idx-1] : r);
+    const hint=[cut?'':r.reason,r.inventory,r.cam].filter(x=>x && Object.hasOwn(notices,x)).map(x=>notices[x]);
+    if(cut)hint.unshift(cut);
     const current=[
       ['Причина',r.reason||missing],['Этап',r.phase],['Загрузка',loadText(r)],
       ['Вход / выход',format(r.collected)+' / '+format(r.released)],['Питание',format(r.voltage,2,' В')],

@@ -141,6 +141,7 @@ abstract class RobotMode extends LinearOpMode implements Session.Source, OutputG
                     while (opModeIsActive() && nowMs()<displayEnd) {
                         if (due(nowMs())) {
                             telemetry.addData("STOP",c.reason);
+                            if (!c.cutDetail.isEmpty()) telemetry.addData("Interlock",c.cutDetail);
                             telemetry.addData("Run",run+" failed zero writes "+guard.zeroFailures);
                             if (duo!=null && duo.stopFailed()) telemetry.addData("Camera","STOP_FAILED");
                             if (hub.p.manualByName) telemetry.addLine("Gate position unknown. Check with mentor.");
@@ -310,6 +311,7 @@ abstract class RobotMode extends LinearOpMode implements Session.Source, OutputG
     }
     private static String speed(double d) { return Double.isFinite(d) ? Long.toString(Math.round(d)) : "?"; }
     private void show(long now,Inputs in, Command c) {
+        if (!c.cutDetail.isEmpty()) telemetry.addData("Interlock",c.cutDetail);
         telemetry.addData("Time left / cutoff (s)","%.1f / %.1f",
                 Math.max(0,hardEnd-now)*.001,Math.max(0,hardEnd-hub.p.stopMarginMs-now)*.001);
         if (duo!=null) {

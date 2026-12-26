@@ -18,6 +18,8 @@ public final class Command {
     public double[] wheels = new double[4];
     public Mechanisms.Output mech = new Mechanisms.Output();
     public String state = "WAIT", reason = "";
+    /** Populated only after a guard rejection and the emergency zero attempts. */
+    public String cutDetail = "";
     public Role bench;
     public double jog;
     public Command(long now) { issuedMs = expiresMs = now; }

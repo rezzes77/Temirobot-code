@@ -33,6 +33,7 @@ public final class OutputGuard {
     private boolean armed, latched, waitForRelease;
     private boolean manualArmed, gateEnabled, gateOpen, used;
     private long spinAt=-1, openAt=-1;
+    private int transfers;
     public String reason = "";
     public int zeroFailures;
 
@@ -54,20 +55,33 @@ public final class OutputGuard {
         if (ports.rollers()) { motors.add(Role.LEFT); motors.add(Role.RIGHT); }
     }
     public boolean latched() { return latched; }
-    private boolean current(Command c) {
-        long now = check.nowMs();
-        return c.issuedMs<=now && now<c.expiresMs && now-c.issuedMs<p.leaseMs;
+    private boolean current(Command c,long now) {
+        long age=now-c.issuedMs;
+        return c.issuedMs<=now && now<c.expiresMs && age>=0 && age<p.leaseMs;
+    }
+    private boolean deny(Command c,String failure,String kind) {
+        stop(failure);
+        // No extra read of the pad, clock or hardware for diagnostics. Format only after STOP.
+        c.cutDetail=kind+"_"+transfers;
+        return false;
+    }
+    private boolean fresh(Command c,String failure) {
+        long now=check.nowMs();
+        if (current(c,now)) return true;
+        stop(failure);
+        long age=now-c.issuedMs,window=Math.min(p.leaseMs,c.expiresMs-c.issuedMs);
+        c.cutDetail=(now<c.issuedMs || age<0 ? "CLOCK" : "LEASE")+"_"+age+"_"+window+"_"+transfers;
+        return false;
     }
     private boolean canWrite(Command c, String failure) {
-        if (latched || c.halt || !c.authorized || c.simulated || !current(c)
-                || (bench!=null && !c.quiet() && !check.held(bench))) {
-            stop(failure);
-            return false;
-        }
+        if (latched || c.halt || !c.authorized || c.simulated) return deny(c,failure,"BLOCK");
+        if (!fresh(c,failure)) return false;
+        if (bench!=null && !c.quiet() && !check.held(bench)) return deny(c,failure,"HOLD");
         boolean permitted=!waitForRelease && check.permits(c) && (!p.duoByName || check.permitsDuo(c));
         boolean changed=permitted && p.wheelsByName && !p.duoByName && c.hasWheelPower() && !check.sameStick();
         // Access to a live pad or DS can itself span the deadline. Sample the clock last.
-        if (!check.allowed() || !current(c)) { stop(failure); return false; }
+        if (!check.allowed()) return deny(c,failure,"LIVE");
+        if (!fresh(c,failure)) return false;
         if (permitted && !changed) return true;
         if (changed && !p.manualByName) {
             // In Drive alone RB still authorizes a fresh sample. Discard any partial ramp.
@@ -78,14 +92,14 @@ public final class OutputGuard {
             c.reason="STICK_CHANGED";
             return false;
         }
-        if (!p.wheelsByName) { stop(failure); return false; }
+        if (!p.wheelsByName) return deny(c,failure,"VETO");
         // An input can change between two hardware writes. Cancel this whole vector.
         if (!waitForRelease && armed) zero();
         if (p.manualByName) {
             c.manualVeto=true;
             spinAt=-1;
             manualArmed=gateEnabled=false;
-            if (gateOpen && !latched && check.allowed() && current(c)) {
+            if (gateOpen && !latched && check.allowed() && current(c,check.nowMs())) {
                 sink.position(Profile.MANUAL_HOME);
                 gateOpen=false;
             }
@@ -162,6 +176,7 @@ public final class OutputGuard {
 
     public void apply(Command c) {
         if (passive || latched) return;
+        transfers=0;
         try {
             if (c.halt) { stop(c.reason); return; }
             if (!c.authorized) { waitForRelease=false; if (armed) zero(); return; }
@@ -173,6 +188,7 @@ public final class OutputGuard {
                 for (Role r : motors) {
                     if (!canWrite(c,"INIT_EXPIRED")) { stop("INIT_INTERRUPTED"); return; }
                     sink.prepare(r, r.roller() && bench == null && !p.manualByName);
+                    transfers++;
                 }
                 if (!canWrite(c,"INIT_EXPIRED")) stop("INIT_INTERRUPTED");
                 return;
@@ -181,10 +197,12 @@ public final class OutputGuard {
                 if (!canWrite(c,"STALE_OR_STOP")) return;
                 double value = c.demand(r);
                 sink.motor(r, value, r.roller() && bench == null && !p.manualByName && value != 0);
+                transfers++;
             }
             if (c.mech.gate != null && !(gateOpen && c.manual==Manual.OPEN)) {
                 if (!canWrite(c,"STALE_OR_STOP")) return;
                 sink.position(c.mech.gate);
+                transfers++;
                 if (p.manualByName) {
                     gateOpen=c.manual==Manual.OPEN;
                     if (gateOpen) { used=true; openAt=c.issuedMs; }

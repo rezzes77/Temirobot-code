@@ -369,6 +369,14 @@ exercise(async({page,temp,base,file,root})=>{
   await choose('#log-run','D007');await has('#log-sample',/JAM/);await gone('#log-vector');
   await has('#log-summary',/Старый формат/);assert.equal(await at('#log-play').isEnabled(),false);
   const duo=fs.readFileSync(path.join(demo,'duo.csv'),'utf8').trim().split('\n');
+  for(const [code,why] of [['LEASE_101_90_4',/Возраст 101 мс при лимите 90 мс.*такте · 4/],
+      ['CLOCK_-1_90_0',/Часы показали/],['LIVE_1',/Проверьте STOP/],['VETO_0',/во время записи/]]) {
+    const trace=duo.join('\n').replaceAll('DUO_PAD_LOST','STALE_OR_STOP')
+      .replace('HALT_DUO_NONE','HALT_DUO_NONE_CUT_'+code);
+    await at('#log-file').setInputFiles(asset(code+'.csv',trace,'text/csv'));await changed('log-info',code);
+    await at('#log-events button').last().click();await has('#log-sample',why);
+    await at('#log-events button').filter({hasText:'HALT_DUO'}).click();await has('#log-sample',why);
+  }
   await at('#log-file').setInputFiles(asset('short.csv',duo.slice(0,-1).join('\n'),'text/csv'));
   await changed('log-summary','нет CLOSED');
   duo[duo.length-1]=duo.at(-1).replace(/,0,0$/,',1,0');
