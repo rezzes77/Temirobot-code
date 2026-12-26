@@ -46,11 +46,11 @@ final class CrewLab implements Session.Source,OutputGuard.Sink,OutputGuard.Check
     int time,opens,homes;
     boolean stopped,released;
     private boolean opened;
-    private int one,two,x,y;
+    private int one,two,x,y,liveLt=-1,liveRt=-1;
     private String event="";
 
-    private CrewLab(String code,boolean export) {
-        run="SIM_CREW_"+Integer.toHexString(code.hashCode());
+    CrewLab(String code,boolean export) {
+        run=(code.startsWith("DL1 ")?"SIM_LIVE_":"SIM_CREW_")+Integer.toHexString(code.hashCode());
         csv=export?new StringWriter():null;
         log=export?new Recorder(6144,()->csv):null;
         init(0,0);
@@ -58,7 +58,7 @@ final class CrewLab implements Session.Source,OutputGuard.Sink,OutputGuard.Check
     private static void require(boolean ok) {
         if (!ok) throw new IllegalArgumentException("Invalid practice sequence");
     }
-    private static int number(String token,int low,int high) {
+    static int number(String token,int low,int high) {
         require(NUMBER.matcher(token).matches());
         int value=Integer.parseInt(token);
         require(value>=low && value<=high);
@@ -70,6 +70,8 @@ final class CrewLab implements Session.Source,OutputGuard.Sink,OutputGuard.Check
         g.rb=(mask&16)!=0; g.lb=(mask&32)!=0;
         g.up=(mask&64)!=0; g.down=(mask&128)!=0; g.left=(mask&256)!=0; g.right=(mask&512)!=0;
         g.lt=(mask&1024)!=0?1:0; g.rt=(mask&2048)!=0?1:0;
+        // DL1 only. An unused control must cancel Duo even on the desktop.
+        g.stickPress=(mask&4096)!=0;
         // Same convention as Pads.read, +x to the right and +y up on this virtual stick.
         g.strafe=-horizontal*.01; g.forward=vertical*.01;
     }
@@ -89,6 +91,25 @@ final class CrewLab implements Session.Source,OutputGuard.Sink,OutputGuard.Check
         loop=new Session(this,controller,guard);
         one=two=x=y=0;
         tick(0,"");
+    }
+    void liveStart(boolean mirror,String camera) {
+        if (mirror) { init(0,256); init(0,0); }
+        if (!"OFF".equals(camera)) {
+            init("COLORS".equals(camera)?512:256,0);
+            init(0,0);
+        }
+        init(4,0);
+        init(0,0);
+        begin();
+    }
+    void liveTick(int a,int b,int horizontal,int vertical,int lt,int rt,String fault) {
+        require(!stopped && loop!=null);
+        event="";
+        liveLt=lt; liveRt=rt;
+        one=(a&8191)|(lt>=10?1024:0)|(rt>=10?2048:0);
+        two=b; x=horizontal; y=vertical;
+        bench.usb=(a&8192)==0;
+        tick("GAP".equals(fault)?160:20,fault);
     }
     @Override public Inputs read(long now) {
         if (input.link && !input.stop && !input.assignedPadLost) bench.observe(input,time,setup.camera());
@@ -134,6 +155,7 @@ final class CrewLab implements Session.Source,OutputGuard.Sink,OutputGuard.Check
         time+=dt;
         input=new Inputs(); input.stop="STOP".equals(fault); input.link=!"LINK".equals(fault);
         pad(input.driver,"PAD1".equals(fault)?-1:10,one,x,y);
+        if (liveLt>=0) { input.driver.lt=liveLt/100.; input.driver.rt=liveRt/100.; }
         pad(input.observer,"PAD2".equals(fault)?-1:20,two,0,0);
         input.assignedPadLost=!setup.owners(input.driver.id,input.observer.id);
         opened=false;
@@ -183,7 +205,7 @@ final class CrewLab implements Session.Source,OutputGuard.Sink,OutputGuard.Check
         check(s.isEmpty() || IDENT.matcher(s).matches(),"invalid practice text");
         return "\""+s+"\"";
     }
-    private String snapshot() {
+    String snapshot() {
         boolean running=last!=null;
         Mechanisms.Output m=running?controller.lastStatus():null;
         StringBuilder out=new StringBuilder(800);
@@ -237,15 +259,15 @@ final class CrewLab implements Session.Source,OutputGuard.Sink,OutputGuard.Check
             for (int j=1;j<lines.length;j++) lab.step(lines[j]);
             require(!export || lab.stopped);
             return lab;
+        } finally { lab.finish(); }
+    }
+    void finish() {
+        try {
+            if (loop!=null && !released) loop.close();
+            if (log!=null && stopped)
+                log.finish(run,profile.version,PHASE,time,controller.lastStatus(),last.reason,guard.zeroFailures);
         } finally {
-            try {
-                if (lab.loop!=null) lab.loop.close();
-                if (lab.log!=null && lab.stopped)
-                    lab.log.finish(lab.run,lab.profile.version,PHASE,lab.time,
-                            lab.controller.lastStatus(),lab.last.reason,lab.guard.zeroFailures);
-            } finally {
-                if (lab.log!=null) lab.log.close();
-            }
+            if (log!=null) log.close();
         }
     }
     static CrewLab simulate(String code) { return evaluate(code,false); }
@@ -254,13 +276,15 @@ final class CrewLab implements Session.Source,OutputGuard.Sink,OutputGuard.Check
         return "{\"format\":\"CL1\",\"frames\":["+String.join(",",lab.frames)+"]}";
     }
     static String export(String code) {
-        CrewLab lab=evaluate(code,true);
+        return evaluate(code,true).csvText();
+    }
+    String csvText() {
         try {
-            check(lab.released && lab.log.await(2000) && !lab.log.failed() && lab.log.dropped==0,"practice CSV");
+            check(released && log.await(2000) && !log.failed() && log.dropped==0,"practice CSV");
         } catch (InterruptedException error) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("interrupted",error);
         }
-        return lab.csv.toString();
+        return csv.toString();
     }
 }

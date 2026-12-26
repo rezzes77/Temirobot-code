@@ -83,7 +83,7 @@
   const label=(id,text)=>{ $('duo-'+id).textContent=text; };
   const codeAt=()=>history.slice(0,at+1).join('\n');
   function buttons(mask) {
-    return Object.keys(keys).filter(v=>mask&v).map(v=>keys[v]).join(' + ') || '—';
+    return [...Object.keys(keys).filter(v=>mask&v).map(v=>keys[v]),...(mask&4096?['!']:[])].join(' + ') || '—';
   }
   function action(line) {
     if(line==='CL1') return 'Начало настройки';
@@ -370,9 +370,12 @@
         counter('op','У оператора'),counter('proposed','Предложено'),counter('inside','В модели'),counter('tray','В лотке')),
         e('p',{id:'duo-load',class:'note'}),e('div',{id:'duo-output'}),jump('К управлению','duo-controls')));
   }
+  T.crewText={advise,buttons,phases,camera,modes};
   T.modules.crew={init(){
     const title=viewIntro('Два водителя','Пройдите урок по шагам. Сравните запросы двух геймпадов с тем, что разрешил T5.',
       desktop?'T5 Duo · Локальная модель':'T5 Duo · Просмотр уроков');
+    title.lastChild.replaceWith(e('a',{class:'btn outline',id:'duo-live',href:'#live'},
+      icon('duo'),desktop?'Живая тренировка':'Повтор тренировки'));
     $('crew').append(title,timeline(),e('p',{id:'duo-error',class:'error',role:'alert',hidden:true}),
       group('duo-now',e('strong',{id:'duo-time'}),e('span',{id:'duo-action'}),e('span',{id:'duo-status'})),
       group('duo-columns',group('stack duo-left',

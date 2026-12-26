@@ -21,6 +21,7 @@ SAMPLE = BOARD / "examples.js"
 DEMOS = BOARD / "demo.js"
 PRINT = {"charuco-a4.pdf":"CHARUCO_A4.pdf","t5-field.pdf":"T5_FIELD_RU.pdf"}
 CREW = BOARD / "crew-demo.js"
+LIVE = BOARD / "live-demo.js"
 JAR = WORK / "Temirobot-Simulator.jar"
 EXEC = ["java", "-ea", "-XX:ActiveProcessorCount=2", "-XX:+UseSerialGC", "-Xms24m", "-Xmx88m"]
 ASSET = re.compile(r"[a-z0-9_-]+\.(js|html|css|svg|woff2)")
@@ -54,6 +55,7 @@ def build_jar(classes, destination):
     require(assets == set(names) - {"index.html"}, "sim asset mismatch "+str(assets ^ (set(names)-{"index.html"})))
     require({"examples.js", "season.js", "navigation.js", "floor.js", "study.js", "validity.js", "demo.js", "crew.js",
              "crew.css", "crew-demo.js", "boot.js", "practice.js", "practice.css", "score.css", "score.js", "scoring.js",
+             "live.js","drill.js","live.css","live-demo.js",
              "observations.js","trace.js","optics.js","optics.css","survey.js","stand.js",
              "profile.js","config.js","wiring.js","wiring.css",
              "lens.js","lens-panel.js","lens.css",
@@ -162,6 +164,25 @@ def crew_examples(classes, check):
     else:
         CREW.write_text(prefix + json.dumps(lessons, separators=(",", ":")) + ";\n", encoding="ascii")
     print("Duo lessons PASS", len(lessons))
+    demo = subprocess.check_output([*EXEC, "-cp", classes, "tests.sim.LiveLabTest", "demo"], cwd=ROOT)
+    code, raw, csv = demo.replace(b"\r\n", b"\n").split(b"\n", 2)
+    trace = json.loads(raw)
+    require(trace["format"]=="DL1" and trace["frames"][-1]["stopped"] and trace["cancels"]==1
+            and trace["wrong"]==0 and trace["checks"]==2 and trace["frames"][-1]["inside"]==1
+            and b",CLOSED," in csv, "DL1 demo invariant")
+    title = "window.TEMIROBOT_LIVE="
+    lesson = dict(code=code.decode("ascii").replace("\\n","\n"), trace=trace)
+    if check:
+        text = LIVE.read_text(encoding="ascii")
+        require(text.startswith(title) and text.endswith("};\n"), "DL1 asset")
+        prior = json.loads(text[len(title):-2])
+        require(gzip.decompress(b64decode(prior.pop("csv"))) == csv and prior == lesson, "stale DL1 demo")
+    else:
+        data = bytearray(gzip.compress(csv, compresslevel=6, mtime=0))
+        data[9] = 255
+        lesson["csv"] = b64encode(data).decode("ascii")
+        LIVE.write_text(title + json.dumps(lesson,separators=(",", ":")) + ";\n",encoding="ascii")
+    print("Live Duo demo PASS",len(trace["frames"]),"frames")
 
 
 def check_trace(raw, key):

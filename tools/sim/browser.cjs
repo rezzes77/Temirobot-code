@@ -44,6 +44,7 @@ async function exercise(test) {
     console.log('Local browser',browser.version());
     const context=await browser.newContext({locale:'ru-RU',viewport:{width:1366,height:840},reducedMotion:'reduce'});
     context.setDefaultTimeout(5500);
+    context.setDefaultNavigationTimeout(30000);
     await context.route('**/*',route=>{
       const u=route.request().url();
       if(u.startsWith(base) || u.startsWith(staticDir) || u.startsWith('blob:') || u.startsWith('data:'))return route.continue();

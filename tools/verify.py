@@ -48,7 +48,7 @@ def jvm(out):
     tests.extend(["tests.InventoryProofTest","tests.DuoTest","tests.DuoRehearsalTest","tests.BoundaryTest","tests.RecorderTest","tests.DiagnosticsTest",
                   "tests.NavigationTest","tests.NavigationBench","tests.FloorObservationTest",
                   "tests.WheelAgreementTest","tests.WheelSurveyTest","tests.StrategyTest","tests.sim.FieldTest","tests.sim.MatchSuite",
-                  "tests.sim.CrewLabTest","tests.VisionFlowTest","tests.SeasonVisionTest","tests.StreamMetricsTest",
+                  "tests.sim.CrewLabTest","tests.sim.LiveLabTest","tests.VisionFlowTest","tests.SeasonVisionTest","tests.StreamMetricsTest",
                   "tests.RulesTest","tests.SeasonOracle"])
     for name in tests:
         run("java","-ea","-cp",out,name)
@@ -370,7 +370,8 @@ def main():
                             "MechanismsTest PASS","VisionTest PASS","VisionFlowTest PASS","HubContract PASS",
                             "LimelightBallsTest PASS","LLPacketTest PASS","SeasonPacketTest PASS","VisionJournalTest PASS",
                             "Season stream","BlueCarpet PASS","Carpet stream","SeasonVision PASS","TagBench PASS","Tag pixels","SeasonVisionTest PASS","StreamMetricsTest PASS","FieldEval PASS",
-                            "DuoTest PASS","DuoRehearsalTest PASS","BoundaryTest PASS","CrewLabTest PASS","RecorderTest","InventoryProofTest","NavigationTest","NavigationBench",
+                            "DuoTest PASS","DuoRehearsalTest PASS","BoundaryTest PASS","CrewLabTest PASS","LiveLab PASS","RecorderTest","InventoryProofTest","NavigationTest","NavigationBench",
+                            "Scout index PASS","Team profiles PASS","FloorObservation PASS","Floor trial PASS","Live Duo demo PASS",
                             "DurationLog PASS","Durability PASS","DiagnosticsTest PASS","us=n/","wall_s=","WheelAgreementTest","StrategyTest","FieldTest","MatchSuite",
                             "Lifecycle PASS","Lifecycle CSV PASS","Model comparison PASS","Duo lessons PASS",
                             "Stroke PASS","Stroke CSV PASS","Endurance ","LoopCost comparison PASS",

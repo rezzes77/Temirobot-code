@@ -35,7 +35,9 @@ exercise(async({page,temp,base,file,root})=>{
     assert.equal(await at('#scenario-msg').textContent(),'');
     assert.equal(await at('#play').isEnabled(),true);
   };
+  let layoutChecks=0;
   const sheet=async()=>{
+    layoutChecks++;
     await page.evaluate(()=>new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(ok))));
     const faults=await page.evaluate(()=>{
       const errors=[];
@@ -637,6 +639,11 @@ exercise(async({page,temp,base,file,root})=>{
     await page.setViewportSize({width,height});
     for(const key of ['match','crew','runs','season','navigation','log','labels']) {
       await tab(key);await sheet();
+      if(key==='crew') {
+        await click('#duo-live');await shown('#live-lane');await sheet();
+        await choose('#live-layout','mirror');await sheet();
+        await click('#live .intro a');await shown('#duo-guide');
+      }
       if(key==='navigation') {
         await click('#to-wheels');await shown('#wh-n');await sheet();
         await click('#wh-detail summary');await shown('#wh-raw');await sheet();
@@ -668,7 +675,7 @@ exercise(async({page,temp,base,file,root})=>{
       }
     }
   }
-  console.log('144 layout checks PASS, plus 8 changed score cards');
+  console.log(layoutChecks,'layout checks PASS, including 8 changed score cards');
   const collisions=await page.evaluate(()=>[...document.querySelectorAll('[id]')].filter(x=>x.id&&document.getElementById(x.id)!==x).map(x=>x.id));
   assert.deepEqual(collisions,[]);
   await page.goto(file);

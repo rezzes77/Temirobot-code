@@ -1,0 +1,102 @@
+/* No simulator controls escape the training view. */
+#live { max-width:1360px; gap:14px; padding-top:18px }
+#live .intro a.btn,#duo-live { display:inline-flex; align-items:center; justify-content:center; gap:8px;
+  text-decoration:none; flex-shrink:0; padding-block:8px }
+#live-settings { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)) auto auto; gap:12px; align-items:end }
+#live-settings label { min-width:0 }
+#live-settings select { width:100%; min-height:42px; margin-bottom:0 }
+#live-settings .btn { min-height:42px }
+.live-stage { overflow:hidden; border:1px solid var(--line); background:var(--white); border-radius:var(--panel); scroll-margin-top:calc(var(--header) + 6px) }
+.live-stage:focus { outline:none }
+.live-stage:focus-visible { box-shadow:0 0 0 2px var(--teal) }
+.live-clock { display:flex; gap:clamp(10px,2vw,34px); align-items:center; background:#152c30; color:#dae6e4;
+  padding:10px 16px; font-variant-numeric:tabular-nums; font-size:14px; min-height:58px }
+#live-time { font:600 24px var(--mono); color:#fff }
+#live-record { color:var(--gold); font-weight:620 }
+#live-path { margin-left:auto }
+#live-time.near { color:#ffc78b }
+#live-close { background:#a82532; color:#fff; border-color:#fcafaf; min-height:38px }
+#live-close:disabled { display:none }
+.live-main { display:grid; grid-template-columns: minmax(245px,.83fr) minmax(372px,1.42fr) minmax(265px,.9fr); align-items:stretch }
+.live-track { display:flex; flex-direction:column; margin:0; min-width:0; background:#22393d; color:#eaf4f2 }
+.live-track canvas { width:100%; flex:1; height:0; min-height:clamp(400px,53vh,605px) }
+.live-track figcaption { font:13px var(--mono); padding:10px; text-align:center }
+.live-mid,.live-side { display:grid; grid-template-columns:minmax(0,1fr); gap:14px; align-content:start; min-width:0; padding:clamp(14px,1.4vw,24px) }
+.live-side { border-left:1px solid var(--line); gap:10px }
+.live-view { background:#13292c; color:#e0eaea; border-radius:9px; display:grid; justify-items:center; overflow:hidden }
+.live-view canvas { width:100%; max-width:300px; display:block; aspect-ratio:4/3 }
+#live-sight { padding:8px; font-size:14px }
+#live-numbers,.live-keys,.live-emphasis { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px }
+#live-numbers { grid-template-columns:repeat(4,minmax(0,1fr)); gap:3px; padding:4px 0 }
+#live-numbers dt { font-size:12px; color:var(--sub) }
+#live-numbers dd { font-weight:630; margin:3px 0 0; font-size:21px }
+#live-numbers.bad #live-known { color:var(--danger) }
+#live-hintbox { padding:14px; border-radius:9px; background:#e2f2ed; color:#154b41 }
+#live-hintbox.warn { background:#fff3d8; color:#733f06 }
+#live-hintbox code { word-break:break-word; font-size:13px }
+#live-hint { margin-top:8px; font-size:15px; line-height:1.45; min-height:4.35em }
+.live-emphasis>div { display:grid; gap:4px; color:var(--sub); font-size:13px }
+.live-emphasis b { font:600 14px var(--mono); color:var(--ink); overflow-wrap:anywhere }
+.live-keys { border-top:1px solid var(--line); padding-top:16px; gap:18px }
+.pad-cheat h3 { margin-bottom:10px; font-size:15px; font-weight:670 }
+.pad-cheat>div { display:grid; grid-template-columns:65px minmax(0,1fr); gap:5px; min-height:32px; align-items:center;
+  font-size:14px; line-height:1.25 }
+.pad-cheat kbd { justify-self:start; background:var(--paper); padding:3px 6px; font:600 13px var(--mono);
+  border-radius:4px; box-shadow:inset 0 -1px 0 0 #bdcfcb }
+.live-motors { border-top:1px solid var(--line); padding-top:8px }
+.live-motors>div { display:grid; grid-template-columns:74px minmax(0,1fr) 53px; gap:5px; min-height:24px;
+  align-items:center; font-size:13px; font-variant-numeric:tabular-nums }
+.live-motors b { text-align:right; font-weight:600 }
+.live-scale { position:relative; height:8px; border-radius:2px; background:#e7ecea }
+.live-scale i { display:block; background:#147968; height:100%; position:absolute; border-radius:2px }
+.live-scale i.negative { background:#ad611d }
+.live-scale:after { content:""; position:absolute; height:14px; top:-3px; left:50%; width:1px; background:#627176 }
+#live-load { color:var(--sub); font-size:13px }
+#live-interrupts { margin-top:3px; gap:8px }
+#live-interrupts .btn { font-size:13px; padding:7px 10px }
+#live-replay { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:15px }
+#live-replay .btn { min-width:136px }
+#live-slider { min-width:0; width:100%; height:36px; accent-color:var(--teal); margin:0 }
+#live-stamp { font:600 15px var(--mono) }
+.live-guide { padding:0 0 0 22px; margin:0; font-size:15px }
+.live-guide li { padding:4px 0 5px 5px; line-height:1.45 }
+.live-guide li::marker { color:var(--teal); font-weight:650 }
+@media (max-width:1060px) {
+  .live-main { grid-template-columns:minmax(205px,.8fr) minmax(340px,1.22fr) minmax(240px,.82fr) }
+  #live-settings { gap:8px }
+  .pad-cheat>div { font-size:13px; grid-template-columns:54px 1fr }
+  .pad-cheat kbd { font-size:12px; padding-inline:3px }
+  .live-keys { gap:10px }
+}
+@media (max-width:910px) {
+  .live-main { grid-template-columns:minmax(215px,.87fr) minmax(320px,1.3fr) }
+  .live-side { grid-column:1/-1; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:center;
+    align-content:center; border-top:1px solid var(--line); gap:10px 20px }
+  .live-view { grid-row:1/4 }
+  .live-view canvas { max-width:270px }
+  #live-settings { grid-template-columns:repeat(3,minmax(0,1fr)) }
+  #live-settings select { font-size:14px }
+  .live-clock { flex-wrap:wrap; gap:8px 16px }
+  .live-clock .actions:has([disabled]) { display:none }
+}
+@media (max-width:660px) {
+  .live-main { grid-template-columns:minmax(0,1fr) }
+  .live-track canvas { min-height:352px; height:81vw }
+  #live-settings { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  #live-settings .btn { padding-inline:6px; font-size:14px }
+  .live-side { grid-template-columns:minmax(0,1fr) }
+  .live-view { grid-row:auto }
+  #live-path { display:none }
+  .live-clock { font-size:13px; gap:8px 11px; padding:12px }
+  #live-format { order:3; width:100% }
+  #live-close { padding:6px 11px; font-size:14px }
+  .running #live-record {display:none}
+  .running .live-clock .actions { margin-left:auto }
+  .pad-cheat h3 { font-size:14px }
+  .pad-cheat>div { grid-template-columns:55px 1fr; font-size:13px }
+  #live-replay { gap:9px }
+  #live-replay .btn { min-width:94px; padding-inline:9px; font-size:14px }
+}
+@media (max-width:390px) {
+  .pad-cheat>div { grid-template-columns:1fr; gap:4px; margin-top:9px }
+}

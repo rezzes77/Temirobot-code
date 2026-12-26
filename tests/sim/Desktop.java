@@ -21,6 +21,7 @@ public final class Desktop {
     private final HttpServer server;
     private final String host,origin;
     private final Set<String> files=new HashSet<>();
+    private final LiveLab.Cursor lane=new LiveLab.Cursor();
 
     private Desktop() throws IOException {
         try (BufferedReader lines=new BufferedReader(new InputStreamReader(asset("files.txt"),StandardCharsets.US_ASCII))) {
@@ -75,7 +76,8 @@ public final class Desktop {
     private static void text(HttpExchange e,int code,String message) throws IOException {
         reply(e,code,"text/plain; charset=utf-8",message.getBytes(StandardCharsets.UTF_8));
     }
-    private void practice(HttpExchange e,boolean csv) throws IOException {
+    private void practice(HttpExchange e,String path) throws IOException {
+        boolean csv=path.endsWith("/csv"),drill=path.startsWith("/api/drill");
         Headers h=e.getRequestHeaders();
         if (!"POST".equals(e.getRequestMethod()) || !"yes".equals(h.getFirst("X-Temirobot-Practice"))
                 || !origin.equals(h.getFirst("Origin")) || !"text/plain".equals(h.getFirst("Content-Type"))) {
@@ -83,7 +85,7 @@ public final class Desktop {
         }
         try {
             int n=Integer.parseInt(h.getFirst("Content-Length"));
-            if (n<3 || n>CrewLab.BYTES) { text(e,413,"Practice history size"); return; }
+            if (n<3 || n>(drill ? LiveLab.BYTES : CrewLab.BYTES)) { text(e,413,"Practice history size"); return; }
             byte[] raw=new byte[n];
             try (InputStream in=e.getRequestBody()) {
                 for (int pos=0;pos<n;) {
@@ -93,7 +95,9 @@ public final class Desktop {
                 }
             }
             String code=new String(raw,StandardCharsets.US_ASCII);
-            String result=csv?CrewLab.export(code):CrewLab.render(code);
+            if (drill && !path.equals("/api/drill")) lane.close();
+            String result=drill ? (path.equals("/api/drill") ? lane.frame(code) : LiveLab.review(code,csv)) :
+                csv?CrewLab.export(code):CrewLab.render(code);
             reply(e,200,csv?"text/csv; charset=utf-8":"application/json; charset=utf-8",
                     result.getBytes(StandardCharsets.UTF_8));
         } catch (IllegalArgumentException bad) {
@@ -114,12 +118,14 @@ public final class Desktop {
             if (path.length()>160 || e.getRequestURI().getRawQuery()!=null) { text(e,400,"Bad request"); return; }
             if (path.equals("/api/stop") && e.getRequestMethod().equals("POST")
                     && "yes".equals(h.getFirst("X-Temirobot-Stop")) && origin.equals(h.getFirst("Origin"))) {
+                lane.close();
                 text(e,200,"Stopped");
                 Thread exit=new Thread(()->server.stop(1),"temirobot-exit");
                 exit.setDaemon(false); exit.start(); return;
             }
-            if (path.equals("/api/crew") || path.equals("/api/crew/csv")) {
-                practice(e,path.endsWith("/csv")); return;
+            if (path.equals("/api/crew") || path.equals("/api/crew/csv") || path.equals("/api/drill")
+                    || path.equals("/api/drill/review") || path.equals("/api/drill/csv")) {
+                practice(e,path); return;
             }
             if (!e.getRequestMethod().equals("GET")) { text(e,405,"GET only"); return; }
             if (path.startsWith("/api/run/")) {

@@ -11,6 +11,8 @@ require('../../sim/observations.js');
 require('../../sim/trace.js');
 require('../../sim/lens.js');
 require('../../sim/survey.js');
+require('../../sim/live-demo.js');
+require('../../sim/drill.js');
 const {reader:R,replay:Q,marks:M,observers:O}=Temi;
 const root=path.resolve(__dirname,'../..');
 const read=p=>fs.readFileSync(path.join(root,p),'utf8');
@@ -522,7 +524,60 @@ function lenses() {
   }
   rejects(()=>validate(raw.slice(0,-5)));rejects(()=>validate(' '.repeat(131073)));
 }
+function driverTraining() {
+  const d=Temi.drill,demo=window.TEMIROBOT_LIVE;
+  const pad=()=>({buttons:Array.from({length:18},()=>({pressed:false,value:0})),axes:[0,0,0,0],
+    mapping:'standard',connected:true});
+  for(const second of [false,true]) {
+    const mapping=[1,2,4,8,32,16,second?1024:0,second?2048:0,0,0,4096,4096,64,128,256,512,0,4096];
+    for(const [i,m] of mapping.entries()) {
+      const g=pad();
+      g.buttons[i]={pressed:true,value:1};
+      const p=d.sample(g,second);
+      check(p.mask===m && !d.neutral(p));
+      check(p.system===[8,9,16].includes(i));
+      if(!second)check(p.lt===(i===6?100:0)&&p.rt===(i===7?100:0));
+    }
+    for(let i=0;i<4;i++)for(const value of [-1,-.0801,-.08,0,.08,.0801,1]) {
+      const g=pad();g.axes[i]=value;
+      const o=d.sample(g,second);
+      check(d.neutral(o)===(Math.abs(value)<=.08));
+      check(!!(o.mask&4096)===((second||i>1)&&Math.abs(value)>.08));
+      if(!second&&i<2&&Math.abs(value)>.08)
+        check(Math.sign(o[i?'y':'x'])===(i?-1:1)*Math.sign(value));
+    }
+  }
+  for(const mutate of [g=>g.connected=false,g=>g.mapping='',g=>g.axes[1]=NaN,g=>g.axes[3]=2,
+    g=>g.buttons[6].value=Infinity,g=>g.buttons[0]=null,g=>g.axes=[],g=>g.buttons.length=10])
+    rejects(()=>{const g=pad();mutate(g);d.sample(g,false);});
+  for(const mirror of [false,true]) {
+    const keys=new Set(['KeyE','KeyW','KeyD','KeyQ','KeyJ','ArrowDown']);
+    const a=d.keyboard(keys,false,mirror),b=d.keyboard(keys,true,mirror);
+    check(d.row(a,b,false)===(mirror?'32 160 100 100 0 100':'16 144 100 100 100 0'));
+    check(d.row(a,b,true).startsWith(String(a.mask+8192)+' '));
+  }
+  const initial=new d.Recording(false,'COLORS');
+  initial.write(40,'1 1 0 0 0 0');initial.write(58,'1 1 0 0 0 0');
+  check(initial.text()==='DL1 STD COLORS\n20 0 0 0 0 0 0\n40 1 1 0 0 0 0\n@ 40');
+  initial.write(180,'0 0 0 0 0 0');check(initial.done&&initial.stop==='GAP');
+  for(const offset of [NaN,Infinity,-1,140]) {
+    const record=new d.Recording(true,'OFF');record.write(offset,'1 1 0 0 0 0');check(record.stop==='GAP');
+  }
+  const log=new d.Recording(true,'APRILTAG');
+  for(let t=20;t<=120000;t+=20)log.write(t,(t%40===0?'13311':'13310')+' 8191 -100 -100 100 100');
+  check(log.done&&log.ms===119500&&log.text().length<=d.bytes&&log.text().endsWith('@ 119500'));
+  check(d.read(demo.code.replace(/\n/g,'\r\n')+'\r\n')===demo.code);
+  check(demo.trace.frames.at(-1).stopped&&demo.trace.wrong===0&&demo.trace.cancels===1);
+  const [run]=R.parse(gunzip(Buffer.from(demo.csv,'base64')).toString('utf8')).values();
+  check(run.id.startsWith('SIM_LIVE_')&&R.summary(run).nature==='closed');
+  rejects(()=>d.read('X'+demo.code));rejects(()=>d.read('DL1 STD OFF\n'+'1'.repeat(d.bytes)));
+}
 (async()=>{
+  driverTraining();
+  if(process.argv.includes('--drill-only')) {
+    console.log('Duo recording and gamepad contracts PASS',count,'checks');
+    return;
+  }
   lenses();
   compareSeason();scoring();lessons();observers();logs();traces();survey();replays();await labels();charts();
   console.log('Board input contracts PASS',count,'checks');
