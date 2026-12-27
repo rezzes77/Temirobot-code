@@ -1,10 +1,23 @@
+# Temirobot NEXT · код команды
+
+Здесь уже находятся действующие OpMode. Перед изменением кода откройте [архитектуру](../../../../../../../../../docs/ARCHITECTURE.md), [руководство программиста](../../../../../../../../../docs/PROGRAMMER.md) и [карту режимов](../../../../../../../../../README.md). Для первого знакомства с двумя геймпадами используйте [DuoCheck](opmode/DuoCheck.java) или локальный тренажёр на ноутбуке.
+
+| Задача | С чего начать |
+|---|---|
+| Управление | [Режим двух водителей](opmode/PracticeDuo.java), [обработка ввода](core/TeleOpManager.java) и [распределение кнопок](config/CrewMap.java) |
+| Имена и знаки моторов | [Профили](config/Profile.java) и [проверка имён](config/Ports.java) |
+| Лимиты, запреты и остановка | [Общий цикл](opmode/RobotMode.java), [контроллер](core/Controller.java) и [проверка каждой команды](core/OutputGuard.java) |
+| Камера | [Настройки](config/LimelightConfig.java), [цвета](opmode/ColorCheck.java) и [метки](opmode/TagCheck.java) |
+| Проверка без робота | [Тесты](../../../../../../../../../tests/) и [отчёт](../../../../../../../../../docs/TEST_REPORT.md) |
+
+Учебные примеры FIRST ниже описывают создание нового проекта. При работе с Temirobot сохраняйте единый доступ к устройствам через [Hub](hardware/Hub.java) и не добавляйте команды приводам в диагностику. Физические испытания проводит наставник.
+
 ## TeamCode Module
 
 Welcome!
 
 This module, TeamCode, is the place where you will write/paste the code for your team's
-robot controller App. This module is currently empty (a clean slate) but the
-process for adding OpModes is straightforward.
+robot controller App. The process for adding OpModes is straightforward.
 
 ## Creating your own OpModes
 

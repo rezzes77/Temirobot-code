@@ -1,3 +1,11 @@
+# Temirobot NEXT · проект Android Studio
+
+Открывайте в Studio этот каталог `android`. Код команды находится в [TeamCode](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/readme.md). Модуль FtcRobotController содержит базовое приложение FIRST. Для сборки нужен JDK 21. Как подготовить локальные зависимости и проверить APK, описано в [руководстве программиста](../docs/PROGRAMMER.md).
+
+Перед работой на стенде откройте [обзор](../README.md), [режимы для водителей](../docs/DRIVERS.md) и [проверки с наставником](../docs/MENTOR.md). Режимы Match заблокированы до подтверждения оборудования. Кнопка Run в Studio может установить приложение на подключённый контроллер. Для одной только сборки используйте Build или сценарий `./tools/verify.sh assemble` из корня исходников.
+
+Ниже сохранена исходная справка FIRST по SDK.
+
 ## NOTICE
 
 This repository contains the public FTC SDK for the BIOBUZZ (2026-2027) competition season.
