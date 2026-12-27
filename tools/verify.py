@@ -193,6 +193,7 @@ def sdk(out,experiment=None):
 
 
 def python_tests():
+    run(sys.executable,"-B","tools/test_inspect_apk.py")
     run(sys.executable,"-B","tools/navigation_plot.py","--check")
     run(sys.executable,"-B","tools/season/test_season.py","-q")
     run(sys.executable,"-B","tools/season/render.py","--check")
@@ -290,6 +291,7 @@ def apk_info():
     if metadata["applicationId"]!="com.qualcomm.ftcrobotcontroller":
         raise ValueError("Unexpected applicationId")
     print(metadata["applicationId"],apk,apk.stat().st_size,"bytes",digest(apk))
+    run(sys.executable,"-B","tools/inspect_apk.py",apk)
 
 
 def android():

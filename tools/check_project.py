@@ -8,6 +8,19 @@ from urllib.parse import unquote, urlsplit
 ROOT=Path(__file__).resolve().parents[1]
 JAVA=ROOT/"android/TeamCode/src/main/java/org/firstinspires/ftc/teamcode"
 
+# Expected Driver Station labels, shared by the source and the compiled DEX checks.
+# sdkType, group, simple class name. PortCheck must remain outside this map.
+MENU={
+    "Temirobot Driver":("TeleOp","Match","Driver"),
+    "Temirobot Auto":("Autonomous","Match","MatchAuto"),
+    "Temirobot Drive":("TeleOp","Practice","PracticeDrive"),
+    "Temirobot Manual":("TeleOp","Practice","PracticeManual"),
+    "Temirobot Duo":("TeleOp","Practice","PracticeDuo"),
+    **{"Temirobot "+name:("TeleOp","Diagnostics",name) for name in (
+        "Inspect","IntakeCheck","FeederCheck","ShooterCheck","VisionCheck","BallCheck",
+        "ColorCheck","TagCheck","AutoCheck","WheelCheck","DuoCheck","DryRun")},
+}
+
 
 def require(test, message):
     if not test:
@@ -16,15 +29,27 @@ def require(test, message):
 
 def check():
     local_links=0
-    for source in [ROOT/"README.md",*sorted((ROOT/"docs").glob("*.md"))]:
+    board=ROOT/"sim/index.html"
+    html=board.read_text(encoding="utf-8")
+    views=set(re.findall(r'<section id="([^"]+)" class="view\b',html))
+    require("match" in views and "log" in views,"simulator sections")
+    for link in re.findall(r'href="#([^"]+)"',html):
+        require(link in views|{"workspace"},"unknown simulator href #"+link)
+    fragments=set()
+    for source in [ROOT/"README.md",*sorted((ROOT/"docs").rglob("*.md"))]:
         for link in re.findall(r"\]\(([^)]+)\)",source.read_text()):
             url=urlsplit(link.strip("<>"))
             if url.scheme in ("http","https") or not url.path:
                 continue
             target=(source.parent/unquote(url.path)).resolve()
             require(target.is_relative_to(ROOT) and target.exists(),source.name+" broken local link "+link)
+            if target==board and url.fragment:
+                section=unquote(url.fragment)
+                require(section in views,source.name+" unknown simulator tab "+link)
+                fragments.add(section)
             local_links+=1
-    print("PASS documentation links",local_links)
+    require(fragments==views,"No local link to simulator section "+str(views-fragments))
+    print("PASS documentation links",local_links,"simulator tabs",len(fragments),"of",len(views))
     names={}
     skipped=[]
     for path in (ROOT/"android").glob("*/src/main/java/**/*.java"):
@@ -57,25 +82,8 @@ def check():
             name=re.search(r'name\s*=\s*"([^"]+)"',params).group(1)
             group=re.search(r'group\s*=\s*"([^"]+)"',params).group(1)
             require(name not in names,"Duplicate "+name)
-            names[name]=(annotation,group)
-    require(names=={
-        "Temirobot Driver":("TeleOp","Match"),
-        "Temirobot Drive":("TeleOp","Practice"),
-        "Temirobot Manual":("TeleOp","Practice"),
-        "Temirobot Duo":("TeleOp","Practice"),
-        "Temirobot Auto":("Autonomous","Match"),
-        "Temirobot Inspect":("TeleOp","Diagnostics"),
-        "Temirobot IntakeCheck":("TeleOp","Diagnostics"),
-        "Temirobot FeederCheck":("TeleOp","Diagnostics"),
-        "Temirobot ShooterCheck":("TeleOp","Diagnostics"),
-        "Temirobot VisionCheck":("TeleOp","Diagnostics"),
-        "Temirobot BallCheck":("TeleOp","Diagnostics"),
-        "Temirobot ColorCheck":("TeleOp","Diagnostics"),
-        "Temirobot TagCheck":("TeleOp","Diagnostics"),
-        "Temirobot AutoCheck":("TeleOp","Diagnostics"),
-        "Temirobot WheelCheck":("TeleOp","Diagnostics"),
-        "Temirobot DuoCheck":("TeleOp","Diagnostics"),
-        "Temirobot DryRun":("TeleOp","Diagnostics")},str(names))
+            names[name]=(annotation,group,path.stem)
+    require(names==MENU,str(names))
     require("PortCheck.java" in skipped,"PortCheck must stay disabled in the portable build")
     require(not any("teamcode (2)" in p.read_text() or "../tests" in p.read_text()
                     for p in (ROOT/"android").glob("**/*.gradle") if p.is_file() and "build" not in p.parts),"legacy included")

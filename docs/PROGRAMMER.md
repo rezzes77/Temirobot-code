@@ -61,6 +61,21 @@ TEMIROBOT_OFFLINE=1 ./tools/verify.sh all
 
 При успехе APK находится в `android/TeamCode/build/outputs/apk/debug/TeamCode-debug.apk`. Это приложение Robot Controller. Перед заменой на устройстве проверьте версии RC и DS, подпись, сохранённую конфигурацию и возможность восстановления. Установку проводит наставник отдельно.
 
+### Проверка собранного APK без установки
+
+После `assemble` локальный [проверяющий скрипт](../tools/inspect_apk.py) запускает три утилиты Android SDK Build Tools 35.0.0. Его можно повторить и для уже готовой копии файла на Mac.
+
+```sh
+python3.11 -B tools/inspect_apk.py
+python3.11 -B tools/inspect_apk.py "/путь/к/комплекту/TeamCode-debug.apk" --json
+```
+
+- `apksigner` проверяет подпись v2, одного подписанта и совпадение отпечатка с открытым отладочным сертификатом FIRST. Сертификат доступен всем. При передаче комплекта сравнивайте также SHA-256 всего APK с доверенной копией.
+- `aapt` проверяет пакет RC, версию, уровни SDK, стартовую Activity и наличие библиотек для обеих архитектур ARM.
+- `dexdump` читает аннотации классов из всех DEX. Проверяются 17 названий и групп, доступный конструктор без аргументов, цепочка до LinearOpMode и отключение PortCheck. Содержимое сверяется с [картой имён](../tools/check_project.py). Любая новая регистрация требует явного обновления карты, карточки водителя и тестов.
+
+Инструменты находятся по `android/local.properties`, переменным Android SDK или стандартному расположению SDK. Можно передать `--build-tools` с путём к каталогу версии. Скрипт не вызывает ADB. Это статическая проверка. На роботе проверьте успешную загрузку классов и фактический список, в том числе возможные программы из OnBot Java и Blocks.
+
 ## Пять маршрутов по коду
 
 1. **Стик и колёса.** Откройте [RobotMode.read](../android/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmode/RobotMode.java) → [Pads](../android/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/hardware/Pads.java) → [Controller](../android/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/core/Controller.java) → [TeleOpManager](../android/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/core/TeleOpManager.java) → [PracticeControl](../android/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/core/PracticeControl.java) → [Drive.manual](../android/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/drive/Drive.java). Сравните шаг с [DuoTest](../tests/core/DuoTest.java) и виртуальным уроком. Положительное число в журнале — команда SDK. К ней применяется направление мотора.
