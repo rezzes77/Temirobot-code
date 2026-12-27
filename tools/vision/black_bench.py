@@ -226,6 +226,36 @@ def stored():
     print("Black bench manifests PASS",total,"synthetic frames in 5 splits")
 
 
+def lab_output(work):
+    from check_black_9 import fixtures
+    camera_path=work/"BB9.6D-LAB.py"
+    trial.export(camera_path)
+    source=camera_path.read_text(encoding="utf-8")
+    if source.replace("7496","7401")!=trial.make("mixed"):
+        raise ValueError("Lab export differs beyond the packet identifier")
+    try:
+        trial.export(camera_path)
+    except FileExistsError:
+        pass
+    else:
+        raise ValueError("lab script overwritten")
+    camera=load("bench_device",camera_path)
+    desktop=load_scripts(work,("mixed",))["mixed"]
+    # Verify exact packet and overlay equivalence, and the distinct wire ID,
+    # in successive views, resolution changes and all BB9.5 fixtures.
+    camera.DRAW=desktop.DRAW=True
+    total=0
+    for frame in (fixtures(),distant()):
+        for _,pixels,_ in frame:
+            a,view,values=camera.runPipeline(pixels.copy(),[])
+            b,image,data=desktop.runPipeline(pixels.copy(),[])
+            if (values[0]!=7496 or data[0]!=7401 or values[1:]!=data[1:] or
+                    not np.array_equal(a,b) or not np.array_equal(view,image)):
+                raise ValueError("lab parity, frame "+str(total))
+            total+=1
+    print("Lab export PASS",total,"packets + pixels + contours, reserved 7496")
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     extras={"fresh":(FRESH,("base","lab","shape","trial"),"trial"),
@@ -247,6 +277,7 @@ def main():
         if args.stage=="smoke":
             for script in load_scripts(Path(tmp).resolve(),("trial","indoor","mixed")).values():
                 examples(script)
+            lab_output(Path(tmp).resolve())
             stored()
             return
         result={"script_sha256":{k:hashlib.sha256(trial.make(k).encode()).hexdigest() for k in modes},

@@ -111,14 +111,24 @@ def make(mode="lab"):
     return text
 
 
+def camera_source():
+    # Same scoring paths as the desktop experiment. The only functional
+    # difference is the first output number. BallCheck rejects this stream.
+    desktop=make("mixed")
+    before='packet = [7401, _seq]'
+    if desktop.count(before)!=1:
+        raise ValueError("Unexpected output layout")
+    return desktop.replace(before,'packet = [7496, _seq]')
+
+
 def export(path):
     if path.suffix.lower()!=".py":
         raise ValueError("Choose a new .py file")
-    source=make("mixed")
+    source=camera_source()
     compile(source,"BB9.6D-LAB","exec")
     with path.open("x",encoding="utf-8",newline="\n") as out:
         out.write(source)
-    print("BB9.6D-LAB synthetic evaluation only",path,sha256(path.read_bytes()).hexdigest())
+    print("BB9.6D-LAB 7496 synthetic evaluation only",path,sha256(path.read_bytes()).hexdigest())
 
 
 if __name__=="__main__":

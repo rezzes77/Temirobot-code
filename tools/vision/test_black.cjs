@@ -87,6 +87,20 @@ const lost={t:c.t,fps:null,issue:'VALUE'};
 assert.equal(B.compare(B.parse(build(a,b,lost,d,e)),7).maxMiss,2);
 assert.equal(B.compare(B.parse(build(a,b,lost,d,e)),7).missing,2);
 const goodText=build(a,b);
+const labFrame=r=>({...r,pID:3,v:1,PythonOut:[7496,...r.PythonOut.slice(1)]});
+const labText=build(...[a,b,c].map(labFrame)).replace('BB9.5','BB9.6D-LAB').replace('"slot":0','"slot":3');
+const lab=B.parse(labText);
+assert.equal(lab.lab,true);assert.equal(lab.protocol,7496);
+assert.equal(lab.accepted,0);assert.equal(lab.observed,4);
+assert.equal(lab.rows[1].state,'LAB_ONLY');
+assert.equal(lab.rows[1].v,1);
+assert.ok(B.csv(lab).includes('lab_protocol'));
+assert.equal(B.parse(labText.replaceAll('7496,','7401,')).fresh,0);
+assert.equal(B.parse(goodText.replaceAll('7401,','7496,')).fresh,0);
+for(const slot of [0,1,2,9,3.5])assert.throws(()=>B.parse(labText.replace('"slot":3','"slot":'+slot)));
+assert.throws(()=>B.parse(labText.replace('BB9.6D-LAB','BB9.5')));
+assert.throws(()=>B.parse(labText.replace('monitor','synthetic')));
+console.log('BB9.6D-LAB 7496 PASS preview only at v=1, invalid IDs and slots rejected');
 for(const text of ['', '[]','\n','x'.repeat(B.maxBytes+1),goodText+goodText,
      goodText.replace('CLOSED','INTERRUPTED'),goodText.replace('"idx":1','"idx":2'),
      goodText.replace('"samples":2','"samples":1'),goodText.replace('"slot":0','"slot":2'),

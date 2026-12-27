@@ -82,6 +82,40 @@ class MonitorTest(unittest.TestCase):
             result = main(argv)
         return result, out.getvalue()
 
+    def test_lab_slot_and_trace(self):
+        def lab(seq,slot):
+            row=dict(extended(seq,3,1),pID=slot,cl=.7)
+            row['PythonOut'][0]=7496
+            return row
+        for slot in range(3,9):
+            self.assertEqual(len(packet(lab(2,slot),None,slot)[1]),3)
+            self.assertIsNone(packet(dict(extended(2),pID=slot),None,slot))
+            self.assertIsNone(packet(dict(sample(2,24),pID=slot),None,slot))
+        for slot in (0,1,2,9,10,100,False,3.0):
+            self.assertIsNone(packet(lab(2,slot),None,slot))
+        with contextlib.redirect_stderr(io.StringIO()):
+            for args in (('--trial-slot','0'),('--slot','9','--trial-slot','3'),
+                         ('--slot','3'),('--trial-slot','9'),('--trial-slot','2')):
+                with self.assertRaises(SystemExit):
+                    self.simulate(argv=args)
+        with TemporaryDirectory() as tmp:
+            path=Path(tmp)/'D.jsonl'
+            args=('--trial-slot','3','--record',str(path))
+            status,console=self.simulate(slot=3,argv=args,supplier=lambda n:lab(n,3))
+            self.assertEqual(status,0)
+            self.assertIn('только просмотр',console)
+            events=[json.loads(line) for line in path.read_text().splitlines()]
+            self.assertEqual(events[0],dict(format='Temirobot BB9.6D-LAB 1',slot=3,source='monitor'))
+            self.assertEqual(events[-1],dict(end='CLOSED',samples=20))
+            for event in events[1:-1]:
+                self.assertEqual(event['PythonOut'][0],7496)
+                self.assertEqual(event['pID'],3)
+            self.assertEqual(self.simulate(slot=0,argv=args[:2],supplier=extended)[0],3)
+            self.assertEqual(self.simulate(slot=3,argv=args[:2],supplier=lambda n:dict(extended(n),pID=3))[0],4)
+        bad=extended(5)
+        bad['PythonOut'][1]=10**3000
+        self.assertIsNone(packet(bad,None,0))
+
     def test_extended_summary(self):
         args = ('--slot', '0')
         result, text = self.simulate(slot=0, argv=args, supplier=extended)

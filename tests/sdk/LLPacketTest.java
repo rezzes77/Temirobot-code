@@ -12,6 +12,7 @@ public final class LLPacketTest {
     public static void main(String[] args) throws Exception {
         LimelightBalls balls=new LimelightBalls();
         LimelightBalls preview=new LimelightBalls(0);
+        LimelightBalls quarantine=new LimelightBalls(0);
         int rows=0, hits=0;
         try (BufferedReader input=Files.newBufferedReader(Paths.get(args[0]))) {
             String line;
@@ -47,11 +48,24 @@ public final class LLPacketTest {
                     throw new AssertionError("Preview "+rows+" "+status);
                 if (expected==8 && preview.diagnosticDiameter(7)!=data[31])
                     throw new AssertionError("Last ball truncated by SDK");
+                // Feed the offline lab identifier through the *real* SDK parser.
+                // Neither a wrong slot nor copying that identifier into slot 0 is eligible.
+                quarantine.read(20L*rows,0,raw.getTimestamp(),0,0,0,true,data);
+                json.getJSONArray("PythonOut").put(0,7496);
+                json.put("v",1);
+                LLResult lab=LLResult.parse(json);
+                if (lab.getPythonOutput()[0]!=7496 || !lab.isValid() ||
+                        quarantine.read(20L*rows,0,lab.getTimestamp(),0,0,0,true,lab.getPythonOutput())!=State.BAD_PACKET ||
+                        quarantine.count()!=0 || quarantine.diagnosticCount()!=0 ||
+                        quarantine.read(20L*rows,3,lab.getTimestamp(),0,0,0,true,lab.getPythonOutput())!=State.WRONG_SLOT ||
+                        quarantine.count()!=0 || quarantine.diagnosticCount()!=0)
+                    throw new AssertionError("Experimental stream must stay off the robot, row "+rows);
                 hits+=balls.count();
                 rows++;
             }
         }
         if (rows<100 || hits<50 || balls.count()!=8) throw new AssertionError("Incomplete stream");
-        System.out.println("LLPacketTest PASS Python -> FTC SDK -> BallCheck frames="+rows+" balls="+hits);
+        System.out.println("LLPacketTest PASS Python -> FTC SDK -> BallCheck frames="+rows+" balls="+hits+
+                " lab7496 rejected="+(2*rows));
     }
 }

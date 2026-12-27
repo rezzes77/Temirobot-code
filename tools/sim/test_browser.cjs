@@ -491,6 +491,16 @@ exercise(async({page,temp,base,file,root})=>{
   await choose('#bb-expected','1');await click('#bb-jump');await has('#bb-poll',/9 \/ 35/);
   const ballFile=await download('#bb-export','black.csv');
   assert.ok(ballFile.includes('yaw_left_deg') && ballFile.includes('INVALID_TARGET'));
+  const labRows=fs.readFileSync(path.join(demo,'bb95-2.jsonl'),'ascii').trim().split('\n').map(row=>JSON.parse(row));
+  labRows[0]={format:'Temirobot BB9.6D-LAB 1',source:'monitor',slot:3};
+  for(const [i,r] of labRows.slice(1,-1).entries()) {
+    Object.assign(r,{v:1,pID:3,t:i*500,fps:71});r.PythonOut[0]=7496;
+  }
+  await at('#bb-file').setInputFiles(asset('slot-three.jsonl',labRows.map(r=>JSON.stringify(r)).join('\n')));
+  await changed('bb-info','формат 7496');await has('#bb-state',/только просмотр/);
+  assert.equal(await at('#bb-points tbody tr').count(),2);
+  assert.ok((await download('#bb-export','lab.csv')).includes('lab_protocol'));
+  await choose('#bb-example','1');await has('#bb-comparison',/34 из 34/);
   await click('#black .actions a');await shown('#eye-view');
   await click('#eye-mount');await shown('#mt-plot');
   await has('#mt-summary',/0,46/);await has('#mt-verdict',/синтетические/);

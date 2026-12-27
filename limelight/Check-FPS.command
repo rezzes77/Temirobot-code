@@ -53,12 +53,17 @@ def get(local, path):
 
 
 def number(n):
-    return type(n) in (int, float) and math.isfinite(n)
+    return (type(n) is int and n.bit_length() < 1024) or (type(n) is float and math.isfinite(n))
+
+
+def trial(slot):
+    return type(slot) is int and 3 <= slot <= 8
 
 
 def packet(frame, last, slot=9):
     data, ts = frame.get('PythonOut'), frame.get('ts')
-    if (slot not in (0, 9) or not number(frame.get('pID')) or frame['pID'] != slot
+    if (type(slot) is not int or (slot not in (0, 9) and not trial(slot))
+            or not number(frame.get('pID')) or frame['pID'] != slot
             or not number(ts) or ts <= 0):
         return None
     if not isinstance(data, list) or len(data) not in (8, 32) or not all(map(number, data)):
@@ -68,11 +73,11 @@ def packet(frame, last, slot=9):
         return None
     if last and (ts <= last[0] or not 0 < (seq-last[1]) % 1000000 < 500000):
         return None
-    if protocol == 7301:
+    if protocol == 7301 and not trial(slot):
         if any(data[8:]):
             return None
         offset, end = 2, 8
-    elif protocol == 7401 and len(data) == 32:
+    elif protocol == (7496 if trial(slot) else 7401) and len(data) == 32:
         n, w, h, cal, yaw, pitch = data[2:8]
         if (not number(frame.get('v')) or frame['v'] not in (0, 1)
                 or not (0 <= n <= 8 and 80 <= w <= 4096 and 60 <= h <= 4096)
@@ -94,7 +99,7 @@ def packet(frame, last, slot=9):
                 or not (abs(x) <= 1 and 0 < y <= 1 and 0 < d <= .5)):
             return None
         label = f'X {x:+.2f} Y {y:.2f} D {100*d:.1f}%'
-        if protocol == 7401:
+        if protocol in (7401,7496):
             label = f'#{len(balls)+1} {label}'
             if not balls:
                 label += f' yaw {yaw:+.2f}° pitch {pitch:+.2f}°' if cal else ' углы недоступны'
@@ -104,15 +109,20 @@ def packet(frame, last, slot=9):
 
 def main(argv=()):
     parser = argparse.ArgumentParser(description='Диагностика USB Limelight 3A без переключения пайплайна.')
-    parser.add_argument('--slot', type=int, choices=(0, 9), default=9,
-                        help='Ожидаемый активный слот камеры, по умолчанию 9.')
+    slots = parser.add_mutually_exclusive_group()
+    slots.add_argument('--slot', type=int, choices=(0, 9),
+                       help='Ожидаемый активный слот камеры, по умолчанию 9.')
+    slots.add_argument('--trial-slot', type=int, choices=range(3,9),
+                       help='Уже выбранный наставником свободный слот для BB9.6D-LAB. Только формат 7496.')
     parser.add_argument('--record', type=Path, metavar='NAME.jsonl',
-                        help='Новый файл числовых ответов BB9.5 для тренажёра. Кадры не сохраняются.')
+                        help='Новый файл числовых ответов для тренажёра. Кадры не сохраняются.')
     args = parser.parse_args(argv)
-    expected = args.slot
+    expected = args.trial_slot if args.trial_slot is not None else (9 if args.slot is None else args.slot)
     if args.record and args.record.suffix.lower() != '.jsonl':
         parser.error('Для журнала укажите новый файл .jsonl')
     print('Limelight 3A · замер за 10 с · опрос 2 раза в секунду · FPS сообщает камера')
+    if trial(expected):
+        print('BB9.6D-LAB · 7496 · только диагностика. Этот формат не принимается приложением робота.')
     print('Для первой цели положительный yaw означает влево, положительный pitch — вверх.')
     local = usb()
     if not local:
@@ -140,7 +150,9 @@ class Trace:
         self.total = 0
         self.start = time.monotonic()
         self.first = None
-        self.write(dict(format='Temirobot BB9.5 1', slot=expected, source='monitor'))
+        self.protocol = 7496 if trial(expected) else 7401
+        label = 'BB9.6D-LAB' if trial(expected) else 'BB9.5'
+        self.write(dict(format='Temirobot '+label+' 1', slot=expected, source='monitor'))
 
     def write(self, record):
         self.target.write(json.dumps(record, allow_nan=False, separators=(',', ':'))+'\n')
@@ -153,7 +165,7 @@ class Trace:
         # Keep repeated, invalid and missing packets in the denominator. The offline
         # reader runs independent checks of timing, structure, angles and sequence.
         data = frame.get('PythonOut') if isinstance(frame, dict) else None
-        if not isinstance(data, list) or len(data) != 32 or data[0] != 7401:
+        if not isinstance(data, list) or len(data) != 32 or data[0] != self.protocol:
             row['issue'] = 'FORMAT'
         elif (not all(number(v) and abs(v) <= 1000000 for v in data)
               or not all(number(frame.get(k)) and 0 <= frame[k] < 1e13 for k in ('pID','v','ts','cl','tl'))
@@ -194,7 +206,7 @@ def observe(local, expected, trace=None):
             trace.add(frame, fps)
         result = packet(frame, last, expected) if isinstance(frame, dict) else None
         fresh = result is not None and last is not None
-        message = 'нет нового пакета 7301 или 7401'
+        message = 'нет нового пакета 7496' if trial(expected) else 'нет нового пакета 7301 или 7401'
         if result:
             protocol = int(frame['PythonOut'][0])
             last, balls = result
@@ -204,7 +216,9 @@ def observe(local, expected, trace=None):
                 if number(tl) and tl >= 0:
                     delays.append(tl)
                 message = f'кадр {last[1]} · шаров {len(balls)}  ' + '  '.join(balls)
-            if protocol == 7401 and frame['v'] == 0:
+            if protocol == 7496:
+                message = 'LAB · только просмотр · ' + message
+            elif protocol == 7401 and frame['v'] == 0:
                 message = 'SDK v=0 · только диагностика, движение запрещено · ' + message
         rate = f'{fps:.1f}' if number(fps) and fps >= 0 else '—'
         print(f'Слот {expected} · FPS {rate} · {message}', flush=True)

@@ -13,7 +13,7 @@
   const code={FORMAT:'Ответ другого формата',VALUE:'Ошибка чисел',BAD_PACKET:'Повреждённый пакет',
     WRONG_SLOT:'Другой слот',STALE:'Задержка больше 220 мс',FROZEN:'Кадр завис',REPEATED:'Повтор',
     OUT_OF_ORDER:'Нарушен порядок',WAIT_NEXT:'Прогрев',INVALID_TARGET:'Только просмотр',
-    DETECTED:'Цели с v=1',CLEAR:'Целей нет'};
+    LAB_ONLY:'D · только просмотр',DETECTED:'Цели с v=1',CLEAR:'Целей нет'};
   const scenes=[
     ['Дальний мяч',1,6,'При плавном сдвиге мяч виден. На опросах 9–16 изображение быстро сдвигается, и второе наблюдение не подтверждает первое. После остановки мяч находится снова.'],
     ['Два мяча',2,12,'На фоне тёмных предметов видны два перфорированных мяча. Экран показывает их диаметр и углы в системе координат камеры. Номера относятся только к текущему кадру.'],
@@ -125,12 +125,13 @@
     el('expected').value=demo?String(demo[1]):'';
     el('example').value=demo?String(which):'';
     el('file-name').textContent=name;
-    el('info').textContent=demo?demo[3]:log.synthetic?'Учебные данные. Задержки и FPS камеры не измерялись.':
+    el('info').textContent=log.lab?'BB9.6D-LAB · формат 7496. Все точки доступны только для разбора на компьютере, даже при v=1. Робот не принимает этот формат.':
+      demo?demo[3]:log.synthetic?'Учебные данные. Задержки и FPS камеры не измерялись.':
       log.archive?'Числа из предыдущей записи с камеры. Нет измерения времени опроса.':
       'Запись с Mac. Частота USB-опроса и FPS камеры измеряются отдельно. Неизвестна задержка между экспозицией и чтением на настоящем роботе.';
     el('metrics').replaceChildren(pair('Учтено опросов',log.fresh+' / '+log.total),
       pair('Наблюдения',log.observed),pair('С целями при v=0',log.v0),
-      pair('Цели при v=1',log.accepted),pair('FPS камеры',num(log.fps,1)));
+      pair(log.lab?'Допущено к управлению':'Цели при v=1',log.accepted),pair('FPS камеры',num(log.fps,1)));
     el('timing').replaceChildren(pair('Опрос на Mac',sample(log.sampleHz,'Гц')),pair('Захват',sample(log.cl,'мс')),
       pair('Обработка',sample(log.tl,'мс')));
     el('range').max=String(log.total-1);
@@ -184,7 +185,7 @@
       e('label',{class:'bb-select'},'Пример',e('select',{id:'bb-example',onchange:ev=>{
         if(ev.target.value!=='') example(Number(ev.target.value));
       }},e('option',{value:'',disabled:true},'Свой файл'),...scenes.map(([label],i)=>option(i,label)))),
-      action('export','Координаты CSV',()=>save('bb95-opros.csv',B.csv(log),'text/csv;charset=utf-8'),'btn outline','save'),
+      action('export','Координаты CSV',()=>save(log.lab?'bb96d-lab.csv':'bb95-opros.csv',B.csv(log),'text/csv;charset=utf-8'),'btn outline','save'),
       e('a',{class:'link',href:'#optics'},'Журнал Limelight',icon('east')));
     const left=group('stack',stage,
       e('p',{class:'note'},'Столбцы показывают число кандидатов. Оранжевый означает несовпадение с заданным числом, серый отмечает пропуск. Выберите опрос на полосе или воспользуйтесь стрелками.'),
@@ -198,7 +199,7 @@
         e('dl',{id:'bb-timing',class:'info-grid'}),
         e('p',{class:'note'},'Задержки и FPS приведены по медиане. При v=0 координаты доступны только для просмотра. Наблюдения в разных кадрах могут относиться к одному мячу.')));
     T.$('black').append(viewIntro('Чёрные мячи на синем поле',
-      'Пролистайте ответы камеры и найдите пропуски или лишние цели.','BB9.5 · только просмотр'),
+      'Пролистайте ответы камеры и найдите пропуски или лишние цели.','BB9.5 и D · только просмотр'),
       controls,e('p',{id:'bb-error',class:'error',hidden:true,role:'alert'}),
       e('strong',{id:'bb-file-name'}),e('dl',{class:'key-values',id:'bb-metrics'}),
       group('two-wide bb-columns',left,right),
@@ -206,6 +207,8 @@
         e('p',null,'Для проверки на 2 м отмерьте расстояние на полу. Положите один мяч. Отдельно снимите пустой ковёр и похожие предметы. В каждой серии сохраняйте число мячей до конца записи.'),
         e('p',null,'В каталоге с Check-FPS.command запустите команду, указав активный слот BB9.5 и новое имя. Для слота 9 замените 0 на 9. Утилита только читает числовые ответы.'),
         e('code',null,'python3 ./Check-FPS.command --slot 0 --record black-200cm.jsonl'),
+        e('p',null,'Для отдельного теста D с наставником укажите уже выбранный свободный слот от 3 до 8. Нужен экспериментальный скрипт 7496. Пример для слота 3'),
+        e('code',null,'python3 ./Check-FPS.command --trial-slot 3 --record lab-200cm.jsonl'),
         e('p',null,'Нажмите «Открыть JSONL», затем выберите фактическое число мячей. Для проверки отдельных целей используйте раздел «Разметка».')));
     el('prev').setAttribute('aria-label','Предыдущий опрос');
     el('next').setAttribute('aria-label','Следующий опрос');

@@ -26,10 +26,10 @@
     return [-Math.atan(a)*180/Math.PI,-Math.atan(b)*180/Math.PI];
   }
 
-  function decode(p) {
+  function decode(p,protocol) {
     if(!Array.isArray(p)||p.length!==32||!p.every(Number.isFinite)) return null;
     const [id,seq,n,w,h,cal,yaw,pitch]=p;
-    if(id!==7401||!whole(seq,1,1e6)||!whole(n,0,8)||!whole(w,80,4096)||!whole(h,60,4096)||
+    if(id!==protocol||!whole(seq,1,1e6)||!whole(n,0,8)||!whole(w,80,4096)||!whole(h,60,4096)||
       cal!==Number(3*w===4*h)||p.slice(8+3*n).some(v=>v!==0)) return null;
     if((!n||!cal)&&(yaw!==0||pitch!==0)) return null;
     const points=[];
@@ -46,7 +46,7 @@
   function parse(text) {
     ok(typeof text==='string'&&text.length>0&&text.length<=maxBytes,'Проверьте размер журнала. Допустим файл до 1 МиБ.');
     const lines=text.trim().split(/\r?\n/);
-    ok(lines.length>=3&&lines.length<=limit+2,'Ожидается журнал BB9.5 из 1–512 опросов.');
+    ok(lines.length>=3&&lines.length<=limit+2,'Ожидается журнал чёрных мячей из 1–512 опросов.');
     const json=lines.map((line,i)=>{
       let item;
       try { item=line.length<=4096?JSON.parse(line):null; } catch { item=null; }
@@ -56,8 +56,11 @@
     const head=json.shift(),last=json.pop();
     const archive=head.source==='archive',synthetic=head.source==='synthetic';
     const saved=archive||synthetic;
-    ok(shape(head,['format','source','slot'])&&head.format==='Temirobot BB9.5 1'&&
-      (saved||head.source==='monitor')&&[0,9].includes(head.slot),'Нужен журнал BB9.5, созданный Check-FPS.command --record.');
+    const lab=head.format==='Temirobot BB9.6D-LAB 1';
+    const protocol=lab?7496:7401;
+    const valid=lab?(head.source==='monitor'&&whole(head.slot,3,8)):
+      (head.format==='Temirobot BB9.5 1'&&(saved||head.source==='monitor')&&[0,9].includes(head.slot));
+    ok(shape(head,['format','source','slot'])&&valid,'Нужен журнал BB9.5 или BB9.6D-LAB с правильным слотом, созданный Check-FPS.command --record.');
     ok(shape(last,['end','samples'])&&last.end==='CLOSED'&&last.samples===json.length,
        'Журнал оборван или сумма записей не совпадает. Повторите замер.');
     let previous=null,primed=false,clock=-1;
@@ -79,7 +82,7 @@
       if(r.pID!==head.slot) return stop('WRONG_SLOT');
       const age=r.cl+r.tl; // neither a network delay nor the age of a DS poll
       if(age>220) return stop('STALE');
-      const frame=decode(r.PythonOut);
+      const frame=decode(r.PythonOut,protocol);
       if(!frame||r.ts<=0) return stop('BAD_PACKET');
       const {seq,w,h,points}=frame;
       const preview=points.length>0 && r.v===0;
@@ -97,11 +100,11 @@
       previous={ts:r.ts,t,seq,age};
       if(first&&preview) return stop('INVALID_TARGET',meta);
       if(!preview&&!primed) { primed=true; return stop('WAIT_NEXT',meta); }
-      const state=preview?'INVALID_TARGET':points.length?'DETECTED':'CLEAR';
-      return {...stop(state,meta),usable:true,points,accepted:preview?0:points.length};
+      const state=lab?'LAB_ONLY':preview?'INVALID_TARGET':points.length?'DETECTED':'CLEAR';
+      return {...stop(state,meta),usable:true,points,accepted:lab||preview?0:points.length};
     });
     const fresh=rows.filter(r=>r.usable),interval=rows.at(-1).t-rows[0].t;
-    return {slot:head.slot,archive,synthetic,rows,total:rows.length,fresh:fresh.length,
+    return {slot:head.slot,archive,synthetic,lab,protocol,rows,total:rows.length,fresh:fresh.length,
       observed:fresh.reduce((s,r)=>s+r.points.length,0),accepted:fresh.reduce((s,r)=>s+r.accepted,0),
       v0:fresh.filter(r=>r.v===0&&r.points.length>0).length,
       sampleHz:!saved&&interval>0?(rows.length-1)*1000/interval:null,
@@ -130,7 +133,7 @@
       if(!row.points.length) lines.push([...first,...Array(9)].join(','));
       row.points.forEach((p,i)=>lines.push([...first,i+1,p.cx,p.cy,p.diameter,p.x,p.y,p.d,p.left,p.up].join(',')));
     }
-    return lines.join('\n')+'\n';
+    return (log.lab?lines.map((s,i)=>s+(i?',7496':',lab_protocol')):lines).join('\n')+'\n';
   }
   const api={parse,csv,compare,maxBytes};
   if(typeof module==='object'&&module.exports) module.exports=api;
