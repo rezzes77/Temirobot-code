@@ -1,0 +1,87 @@
+"""Build an optional BB9.6-LAB SnapScript from the verified BB9.5 file without altering it."""
+from hashlib import sha256
+from pathlib import Path
+
+ROOT=Path(__file__).resolve().parents[2]
+ORIGINAL=ROOT/"limelight/black_balls_9.py"
+ORIGINAL_SHA="494c364f73e8ee8c43506da004903faf10568c00365c8a565c2fbc95cd087336"
+
+FILTER="""        if tiny:
+            # Reject a nearly flat surface with a weak stripe in the blue channel.
+            low, high, _, _ = cv2.minMaxLoc(_b[rect], mask=core)
+            if high-low < .24*fb:
+                continue
+"""
+
+MOTION="""_older = []
+
+
+def _coherent(x, y, r):
+    # Require a new observation in three consecutive images, with
+    # similar radii and approximately constant image-plane velocity.
+    if r >= SMALL_RADIUS or not _older:
+        return False
+    limit = min(11, max(7, 2.20*r))**2
+    tolerance = max(2.25, .60*r)**2
+    for _, px, py, pr in _previous:
+        dx, dy = x-px, y-py
+        if not .68*r <= pr <= 1.48*r or dx*dx+dy*dy > limit:
+            continue
+        for _, ox, oy, orad in _older:
+            if .68*r <= orad <= 1.48*r and (dx-px+ox)**2+(dy-py+oy)**2 <= tolerance:
+                return True
+    return False
+
+
+"""
+
+def make(mode="lab"):
+    base=ORIGINAL.read_bytes().replace(b"\r\n",b"\n")
+    if sha256(base).hexdigest()!=ORIGINAL_SHA:
+        raise ValueError("Baseline changed. Review and re-run paired tests before constructing a lab script.")
+    text=base.decode()
+    if mode=="base":
+        return text
+    if mode not in ("lab","contrast","motion","wide"):
+        raise ValueError(mode)
+    if mode in ("lab","contrast"):
+        anchor="        if not tiny and not _hole_pair("
+        text=text.replace(anchor,FILTER+anchor)
+    if mode in ("motion","lab"):
+        text=text.replace("def _confirm(hits):",MOTION+"def _confirm(hits):")
+        text=text.replace("                for _, px, py, pr in _previous):",
+                          "                for _, px, py, pr in _previous) or _coherent(x, y, r):")
+        text=text.replace("    _previous[:] = hits","    _older[:] = _previous\n    _previous[:] = hits")
+        # All reset paths are shared with the baseline. No predicted point is ever published.
+        text="\n".join(line+"\n"+line.replace("_previous.clear()","_older.clear()")
+                        if "_previous.clear()" in line else line for line in text.split("\n"))
+    if mode=="wide":
+        text=text.replace("max(3, .8*r)**2","max(7, 2.20*r)**2")
+    if mode=="lab":
+        if text.count("_older.clear()")!=3 or "_coherent(x, y, r):\n            confirmed" not in text or FILTER not in text:
+            raise ValueError("Unexpected baseline")
+        text=text.replace("BB9.5","BB9.6-LAB")
+        text=text.replace("# Paste this entire file into the Limelight. No file, clock or network access.",
+                          "# Unverified lab candidate. Spare Python slot only. No file, clock or network access.")
+    return text
+
+
+def export(path):
+    if path.suffix.lower()!=".py":
+        raise ValueError("Choose a new .py file")
+    source=make()
+    compile(source,"BB9.6-LAB","exec")
+    with path.open("x",encoding="utf-8",newline="\n") as out:
+        out.write(source)
+    print("BB9.6-LAB synthetic evaluation only",path,sha256(path.read_bytes()).hexdigest())
+
+
+if __name__=="__main__":
+    import argparse
+    import sys
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("output",type=Path,help="new SnapScript .py file, never overwrites or uploads")
+    try:
+        export(p.parse_args().output)
+    except (OSError,ValueError) as error:
+        sys.exit(str(error))
