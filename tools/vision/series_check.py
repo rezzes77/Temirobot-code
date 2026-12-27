@@ -54,7 +54,30 @@ def examples(folder):
     return write(folder,rows)
 
 
+def check_pan(folder):
+    from black_trial import make
+    source=hashlib.sha256(make("indoor").encode()).hexdigest()
+    _,im,labels=list(distant())[-2]
+    x,y,r=labels[0]
+    rows=[]
+    for j,index in enumerate((0,1,2,3,8,9,10,11)):
+        shift=10*j
+        frame=cv2.copyMakeBorder(im,0,0,100,100,cv2.BORDER_REPLICATE)[:,100-shift:740-shift].copy()
+        rows.append((f"pan_{index:02}.png","turn",frame,[('BLACK',x+shift,y,r)]))
+    path=write(folder/'Поворот',rows)
+    trial=score(path,ordered=True,trial=True)
+    need(trial['model']=='BB9.6C-LAB' and trial['source']==source,'lab ID and hash')
+    need([row['correct'] for row in trial['details']]==[0,0,1,1]*2,'three fresh frames per run')
+    need(trial['details'][4]['phase']=='GAP' and trial['results']['example']['total']['fp']==0,'reset on gap')
+    need(trial['isolated']['example']['tp']==score(path,trial=True)['results']['example']['total']['tp']==0,
+         'isolated frame borrowed history')
+    need(score(path,ordered=True)['results']['example']['total']['tp']==0,'unexpected baseline change')
+    reject(lambda:score(path,ordered=True,black=True,trial=True))
+    print("BB9.6C-LAB PASS cold, history, gap and source digest")
+
+
 def verify(folder):
+    check_pan(folder)
     path=examples(folder/'Чёрные мячи')
     original={f:hashlib.sha256(f.read_bytes()).hexdigest() for f in path.parent.iterdir()}
     isolated=score(path)
@@ -101,6 +124,7 @@ def verify(folder):
     for k in ('tp','fp','fn'):
         need(report['isolated']['example'][k]==single['results']['example']['total'][k],'color isolated '+k)
     reject(lambda:score(src,black=True))
+    reject(lambda:score(src,trial=True))
     text=path.read_text(encoding='utf-8')
     mixed=folder/'mixed.csv'
     mixed.write_text(text.replace('BLACK','POLLEN',1),encoding='utf-8')

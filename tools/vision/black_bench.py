@@ -189,6 +189,35 @@ def accuracy(data):
     return data
 
 
+def stored():
+    """Check that no detector, denominator or published result drifted from its saved run."""
+    total=0
+    for path,split,names,clips,pick in (
+            (RESULT,"tune",MODES,200,"lab"),(RESULT,"check",MODES,672,"lab"),
+            (FRESH,"fresh",("base","lab","shape","trial"),700,"trial"),
+            (INDOOR,"indoor",INDOOR_MODES,840,"indoor")):
+        saved=json.loads(path.read_text(encoding="utf-8"))
+        manifest={k:hashlib.sha256(trial.make(k).encode()).hexdigest() for k in names}
+        if saved["script_sha256"]!=manifest or saved["overlays"] or saved["frame"]!=[640,480]:
+            raise ValueError("script or image setup changed: "+split)
+        group=saved[split]
+        rows=group["overall"]
+        if group["clips"]!=clips or set(rows)!=set(names):
+            raise ValueError("invalid report shape: "+split)
+        base=rows["base"]
+        delta=group["paired"]
+        if rows[pick]["tp"]-base["tp"]!=delta.get("gained",0)-delta.get("lost",0):
+            raise ValueError("paired totals: "+split)
+        for name,row in rows.items():
+            tp,fp,fn=(row[key] for key in ("tp","fp","fn"))
+            if (row["frames"]!=10*clips or group["streaks"][name+"AfterLoss"] or
+                    min(tp,fp,fn)<0 or tp+fn!=base["tp"]+base["fn"] or
+                    abs(row["precision"]-tp/(tp+fp))>.000006 or abs(row["recall"]-tp/(tp+fn))>.000006):
+                raise ValueError("invalid aggregate: "+split+"/"+name)
+        total+=clips*10
+    print("Black bench manifests PASS",total,"synthetic frames in 4 splits")
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("stage",choices=["smoke","tune","full","repeat","fresh","fresh-repeat","indoor","indoor-repeat"])
@@ -209,6 +238,7 @@ def main():
         if args.stage=="smoke":
             for script in load_scripts(Path(tmp).resolve(),("trial","indoor")).values():
                 examples(script)
+            stored()
             return
         result={"script_sha256":{k:hashlib.sha256(trial.make(k).encode()).hexdigest() for k in modes},
                 "library":cv2.__version__,"overlays":False,"frame":[640,480]}

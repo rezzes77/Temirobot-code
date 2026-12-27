@@ -84,8 +84,8 @@
       /^[a-f0-9]{64}$/.test(data.source),'Нужен новый отчёт field_eval.py ровно по открытым кадрам.');
     const byName=new Map(items.map(r=>[r.name,r])),result=new Map(),before=new Map();
     const model=data.model??'BB26.3', mode=data.mode??'stills';
-    const black=model==='BB9.5', ordered=mode==='ordered',capacity=black?8:4;
-    require(['BB9.5','BB26.3'].includes(model) && ['stills','ordered'].includes(mode),'Неизвестный режим анализа.');
+    const black=['BB9.5','BB9.6C-LAB'].includes(model), ordered=mode==='ordered',capacity=black?8:4;
+    require((black || model==='BB26.3') && ['stills','ordered'].includes(mode),'Неизвестный режим анализа.');
     for(const row of data.details) {
       const item=byName.get(row.image);
       require(item && ready(item) && !result.has(item.name) && item.series===row.scenario && item.split===row.split &&

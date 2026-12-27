@@ -9,6 +9,7 @@ import json
 import math
 from pathlib import Path
 import re
+import tempfile
 import time
 
 import season_eval as ev
@@ -119,14 +120,34 @@ def black_output(packet,w,h):
     return found
 
 
-def score(path,ordered=False,black=False):
+def score(path,ordered=False,black=False,trial=False):
+    if trial:
+        if black:
+            raise ValueError('Выберите одну версию детектора чёрных мячей')
+        from black_trial import make
+        from check_black_9 import load
+        with tempfile.TemporaryDirectory(prefix='Temirobot BB96 ') as tmp:
+            script=Path(tmp).resolve()/'trial.py'
+            script.write_text(make('indoor'),encoding='utf-8',newline='\n')
+            return _score(path,ordered,True,load('bb96_field',script))
+    return _score(path,ordered,black,None)
+
+
+def _score(path,ordered,black,candidate):
     with path.open('r',encoding='utf-8-sig',newline='') as handle:
         frames=annotations(handle)
     kinds={k for _,truth in frames.values() for k,_,_,_ in truth}
     black=black or BLACK in kinds
     if black and kinds-{BLACK}:
-        raise ValueError('BB9.5 и сезонные метки разделите на два набора')
-    script=black_detector if black else detector
+        raise ValueError('Чёрные мячи и сезонные метки разделите на два набора')
+    script=candidate or (black_detector if black else detector)
+    model='BB9.6C-LAB' if candidate else 'BB9.5' if black else 'BB26.3'
+    history=('_previous','_older') if candidate else ('_previous',)
+
+    def reset():
+        for key in history:
+            getattr(script,key).clear()
+
     targets=(BLACK,) if black else (1,2,3)
     limit=8 if black else 4
 
@@ -153,7 +174,7 @@ def score(path,ordered=False,black=False):
             seen[code]=split
             first=phase!='NEXT'
             if first:
-                script._previous.clear()
+                reset()
             begin=time.perf_counter_ns()
             _,_,packet=script.runPipeline(pixels,[])
             dt=time.perf_counter_ns()-begin
@@ -182,12 +203,15 @@ def score(path,ordered=False,black=False):
                 # tracker history and the sequence counter. No old pixel buffer is retained.
                 independent=found
                 if not first:
-                    saved=list(script._previous),script._seq
-                    script._previous.clear()
+                    saved={key:list(getattr(script,key)) for key in history}
+                    seq=script._seq
+                    reset()
                     try:
                         independent=decode(script.runPipeline(pixels,[])[2],w,h)
                     finally:
-                        script._previous,script._seq=saved
+                        for key,previous in saved.items():
+                            setattr(script,key,previous)
+                        script._seq=seq
                 cold[split].add(independent,truth,first=True)
                 cold_hits,cold_labels,_=ev.match(independent,truth)
                 row.update(index=index,phase=phase,
@@ -199,7 +223,7 @@ def score(path,ordered=False,black=False):
             details.append(row)
     finally:
         script.DRAW=old_draw
-        script._previous.clear()
+        reset()
 
     def compact(stats,paired=ordered):
         s=stats.report()
@@ -217,7 +241,7 @@ def score(path,ordered=False,black=False):
             s['f1']=None
         return s
     return dict(format='Temirobot field-eval 1',source=hashlib.sha256(Path(script.__file__).read_bytes()).hexdigest(),
-        mode='ordered' if ordered else 'stills',model='BB9.5' if black else 'BB26.3',
+        mode='ordered' if ordered else 'stills',model=model,
         results={k:dict(total=compact(s),flags=limits[k],colors={name:compact(value) for name,value in colors[k].items()})
                  for k,s in totals.items()},
         isolated={key:compact(s,False) for key,s in cold.items()},
@@ -255,7 +279,9 @@ def main():
     p.add_argument('--out',type=Path,help='New local JSON file. Images are never copied or sent.')
     p.add_argument('--self-test',action='store_true')
     p.add_argument('--ordered',action='store_true',help='Кадры одной серии пронумерованы подряд, например floor_001.png')
-    p.add_argument('--black',action='store_true',help='BB9.5 для набора без мячей. При метке BLACK выбирается автоматически.')
+    mode=p.add_mutually_exclusive_group()
+    mode.add_argument('--black',action='store_true',help='BB9.5 для набора без мячей. При метке BLACK выбирается автоматически.')
+    mode.add_argument('--black-trial',action='store_true',help='BB9.6C-LAB для локального сравнения с BB9.5 на тех же кадрах.')
     args=p.parse_args()
     if args.self_test:
         self_test()
@@ -263,7 +289,7 @@ def main():
     if not args.csv:
         p.error('Укажите путь к labels.csv')
     try:
-        report=score(args.csv,ordered=args.ordered,black=args.black)
+        report=score(args.csv,ordered=args.ordered,black=args.black,trial=args.black_trial)
         print(report['model'],report['mode'])
         for key,info in report['results'].items():
             print(key,info['total']['frames'],'кадров')

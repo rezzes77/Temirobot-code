@@ -709,12 +709,19 @@ exercise(async({page,temp,base,file,root})=>{
   assert.doesNotMatch(await text('#mark-list'),/NaN|%|undefined/);
   await choose('#mark-files',String(blackFiles.findIndex(s=>s.endsWith('far_9.png'))));await changed('mark-list','Первый кадр');
   await click('#mark-results');await shown('#mark-toolbar');
+  const trial=path.join(temp,'lab-c.json');
+  execFileSync(python,['-B','tools/vision/field_eval.py',path.join(legacyDir,'labels.csv'),'--ordered','--black-trial','--out',trial],
+    {cwd:root,stdio:'pipe',timeout:25000});
+  await at('#mark-json').setInputFiles(trial);await shown('#mark-score');await has('#mark-score',/BB9\.6C-LAB/);
+  await choose('#mark-files',String(blackIndex));await changed('mark-list','Только в серии');
+  await has('#mark-list',/Скрипт не передаёт уверенность/);
+  await click('#mark-results');await shown('#mark-toolbar');
   const stale=JSON.parse(fs.readFileSync(ordered,'utf8'));
   stale.details.find(r=>r.phase==='NEXT').gained=[];
   await at('#mark-json').setInputFiles(asset('bad-series.json',JSON.stringify(stale)));
   await shown('#mark-error');await has('#mark-error',/Повреждённая строка/);await gone('#mark-score');
   await click('#mark-reset');await click('#dialog .primary');await gone('#mark-stage');
-  console.log('BB9.5 PASS paired cold and chronological replay, no invented confidence, rejects inconsistent gains');
+  console.log('BB9.5 and BB9.6C-LAB PASS paired cold and chronological replay, no invented confidence, rejects inconsistent gains');
   const all=fs.readdirSync(dir).filter(s=>s.endsWith('.png')).map(n=>path.join(dir,n));
   await at('#mark-input').setInputFiles(all);await shown('#mark-stage');
   await at('#mark-csv').setInputFiles(path.join(dir,'labels.csv'));await changed('mark-meter','48 из 48');
