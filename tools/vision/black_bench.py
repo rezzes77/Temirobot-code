@@ -23,6 +23,8 @@ RESULT=trial.ROOT/"data/vision/black_trial.json"
 FRESH=trial.ROOT/"data/vision/black_fresh.json"
 INDOOR=trial.ROOT/"data/vision/black_indoor.json"
 INDOOR_MODES=("base","trial","light","indoor")
+MIXED=trial.ROOT/"data/vision/black_mixed.json"
+MIXED_MODES=("base","indoor","asymmetry","mixed")
 MODES=("base","wide","motion","contrast","lab")
 REPEATS={"tune":2,"check":4}
 
@@ -162,6 +164,11 @@ def study(scripts,part,candidate="lab",cases=None):
                         per_group["light"+str(case.light)][name].add(found,truth,first=i==0)
                         if case.scenario in ("negative","mixed"):
                             per_group["with-"+case.clutter][name].add(found,truth,first=i==0)
+                    if part=="mixed":
+                        for key in ("source-"+case.source, "exposure-"+str(case.gain)):
+                            per_group[key][name].add(found,truth,first=i==0)
+                        if case.scenario in ("negative","mixed"):
+                            per_group["with-"+case.clutter][name].add(found,truth,first=i==0)
             changes["gained"]+=len(detected[candidate]-detected["base"])
             changes["lost"]+=len(detected["base"]-detected[candidate])
         pairs.append([per_clip[key] for key in ("baseTP","baseFP",candidate+"TP",candidate+"FP","truth")])
@@ -195,7 +202,8 @@ def stored():
     for path,split,names,clips,pick in (
             (RESULT,"tune",MODES,200,"lab"),(RESULT,"check",MODES,672,"lab"),
             (FRESH,"fresh",("base","lab","shape","trial"),700,"trial"),
-            (INDOOR,"indoor",INDOOR_MODES,840,"indoor")):
+            (INDOOR,"indoor",INDOOR_MODES,840,"indoor"),
+            (MIXED,"mixed",MIXED_MODES,1296,"mixed")):
         saved=json.loads(path.read_text(encoding="utf-8"))
         manifest={k:hashlib.sha256(trial.make(k).encode()).hexdigest() for k in names}
         if saved["script_sha256"]!=manifest or saved["overlays"] or saved["frame"]!=[640,480]:
@@ -215,40 +223,38 @@ def stored():
                     abs(row["precision"]-tp/(tp+fp))>.000006 or abs(row["recall"]-tp/(tp+fn))>.000006):
                 raise ValueError("invalid aggregate: "+split+"/"+name)
         total+=clips*10
-    print("Black bench manifests PASS",total,"synthetic frames in 4 splits")
+    print("Black bench manifests PASS",total,"synthetic frames in 5 splits")
 
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("stage",choices=["smoke","tune","full","repeat","fresh","fresh-repeat","indoor","indoor-repeat"])
+    extras={"fresh":(FRESH,("base","lab","shape","trial"),"trial"),
+            "indoor":(INDOOR,INDOOR_MODES,"indoor"),"mixed":(MIXED,MIXED_MODES,"mixed")}
+    p.add_argument("stage",choices=["smoke","tune","full","repeat",*extras,*(k+"-repeat" for k in extras)])
     p.add_argument("--write",type=Path,help="new benchmark report path")
     args=p.parse_args()
-    if args.write and args.stage not in ("full","fresh","indoor"):
-        p.error("only full, fresh or indoor writes a new study")
+    if args.write and args.stage not in ("full",*extras):
+        p.error("only full, fresh, indoor or mixed writes a new study")
     start=time.perf_counter()
     cpu=time.process_time()
     # With GCD on macOS setNumThreads(1) can report every core. Use 0 to disable the parallel backend.
     cv2.setNumThreads(0)
-    fresh=args.stage.startswith("fresh")
-    indoor=args.stage.startswith("indoor")
-    modes=INDOOR_MODES if indoor else ("base","lab","shape","trial") if fresh else MODES
+    stage=args.stage.removesuffix("-repeat")
+    path,modes,candidate=extras.get(stage,(RESULT,MODES,"lab"))
     with tempfile.TemporaryDirectory(prefix="BB96 ") as tmp:
         scripts=load_scripts(Path(tmp).resolve(),modes)
-        examples(scripts["indoor" if indoor else "lab"])
+        examples(scripts[candidate])
         if args.stage=="smoke":
-            for script in load_scripts(Path(tmp).resolve(),("trial","indoor")).values():
+            for script in load_scripts(Path(tmp).resolve(),("trial","indoor","mixed")).values():
                 examples(script)
             stored()
             return
         result={"script_sha256":{k:hashlib.sha256(trial.make(k).encode()).hexdigest() for k in modes},
                 "library":cv2.__version__,"overlays":False,"frame":[640,480]}
-        if indoor:
-            from black_indoor import independent
-            result["indoor"]=study(scripts,"indoor","indoor",independent())
-        elif fresh:
-            from black_fresh import independent
-            examples(scripts["trial"])
-            result["fresh"]=study(scripts,"fresh","trial",independent())
+        if stage in extras:
+            import black_fresh,black_indoor,black_mixed
+            renderer={"fresh":black_fresh,"indoor":black_indoor,"mixed":black_mixed}[stage]
+            result[stage]=study(scripts,stage,candidate,renderer.independent())
         else:
             for split in (("tune",) if args.stage=="tune" else ("tune","check")):
                 result[split]=study(scripts,split)
@@ -267,7 +273,7 @@ def main():
                 json.dump(result,out,indent=2,sort_keys=True,allow_nan=False)
                 out.write("\n")
         if args.stage.endswith("repeat"):
-            original=json.loads((INDOOR if indoor else FRESH if fresh else RESULT).read_text())
+            original=json.loads(path.read_text(encoding="utf-8"))
             if accuracy(result)!=accuracy(original):
                 raise ValueError("the repeat differs from the saved non-timing result")
             print("BB9.6-LAB repeat PASS all non-timing results")
