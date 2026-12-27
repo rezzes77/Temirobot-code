@@ -19,6 +19,8 @@ java -ea -XX:+UseSerialGC -XX:ActiveProcessorCount=2 -Xms24m -Xmx88m -jar Temiro
 
 Из дерева исходников запуск через `sim/Start.command` или `sim/Start.cmd` пересобирает JAR с Python и JDK, если его нет рядом со сценарием запуска. В корне с папками `sim` и `tools` на Mac можно выполнить `python3.11 -B tools/sim/build.py run`. Для работы с готовым JAR зависимости Python не требуются.
 
+В режиме без Java можно сразу открыть сохранённые матчи командой `./Start.command --offline` на Mac или `.\Start.cmd --offline` в Windows. Если запуск двойным щелчком не нашёл Java, комплект ищет эту же страницу. Сохраните вложенные каталоги `sim` и `docs`. Новые траектории и живая тренировка Duo требуют работающего JAR.
+
 ## Убедиться перед выездом, что копия работает
 
 Оставьте `Start.command`, `Start.cmd` и `Temirobot-Simulator.jar` в одной папке. Перейдите в неё в терминале и выполните на Mac `./Start.command --check`, в Windows `.\Start.cmd --check`. С готовым JAR не требуется Python. Если запускать из папки исходников без JAR, сценарий сначала соберёт его с JDK и Python.

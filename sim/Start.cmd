@@ -5,6 +5,7 @@ set "TEMI_MODE=open"
 if not "%~2"=="" goto usage
 if "%~1"=="" goto runtime
 if "%~1"=="--open" goto runtime
+if "%~1"=="--offline" goto examples
 if "%~1"=="--no-open" set "TEMI_MODE=no-open"
 if "%~1"=="--check" set "TEMI_MODE=check"
 if "%TEMI_MODE%"=="open" goto usage
@@ -42,13 +43,18 @@ exit /b 0
 :offline
 echo Use Java 21 with the JAR. Building from source also needs Python 3.11.
 if not "%TEMI_MODE%"=="open" exit /b 1
-if not exist "index.html" goto failed
-start "" "%~dp0index.html"
+:examples
+set "TEMI_PAGE=index.html"
+if exist "sim\index.html" set "TEMI_PAGE=sim\index.html"
+if not exist "%TEMI_PAGE%" goto failed
+echo Opening offline examples. Live Duo requires Java.
+start "" "%~dp0%TEMI_PAGE%"
+if errorlevel 1 goto failed
 exit /b 0
 :failed
-echo The simulator could not start. Unpack the source ZIP and open sim\index.html for offline examples.
+echo The simulator could not start. Open sim\index.html in the extracted kit for offline examples.
 if "%TEMI_MODE%"=="open" pause
 exit /b 1
 :usage
-echo Start.cmd [--open^|--no-open^|--check]
+echo Start.cmd [--open^|--no-open^|--check^|--offline]
 exit /b 2

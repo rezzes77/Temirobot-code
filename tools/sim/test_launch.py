@@ -23,6 +23,34 @@ def check(cwd, args, *, success=True, expected="", env=None):
     return output
 
 
+def check_offline(launcher):
+    # Substitute the macOS opener. No GUI, browser, Java, listener or device access.
+    kit=launcher.parent
+    tools=kit/"stub JDK"/"bin"
+    tools.mkdir(parents=True)
+    opener=tools/"open"
+    opener.write_text('#!/bin/bash\nset -eu\n[ "$#" = 1 ] && [ -s "$1" ] || exit 5\ncat "$1"\n')
+    opener.chmod(0o755)
+    java=tools/"java"
+    java.write_text('#!/bin/bash\ntouch jvm_invoked\nexit 6\n')
+    java.chmod(0o755)
+    env={**os.environ,"PATH":str(tools)+os.pathsep+"/usr/bin:/bin","JAVA_HOME":str(tools.parent)}
+    def launch(*args):
+        return subprocess.run([launcher,*args],cwd=kit.parent,env=env,stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT,timeout=15)
+    if launch("--offline").returncode!=1 or launch("--offline","--check").returncode!=2:
+        raise AssertionError("missing page / invalid argument accepted")
+    (kit/"sim").mkdir()
+    for page in ("index.html","sim/index.html"):
+        (kit/page).write_text(page+"\n",encoding="ascii")
+        result=launch("--offline")
+        if result.returncode or result.stdout.splitlines()[-1]!=page.encode("ascii"):
+            raise AssertionError("wrong offline entry "+page)
+    if (kit/"jvm_invoked").exists():
+        raise AssertionError("offline mode tried to start Java")
+    print("Offline PASS source and training kit layouts, no JVM, missing page and extra flag rejected")
+
+
 def main():
     if not JAR.is_file():
         raise FileNotFoundError("build the simulator JAR first")
@@ -44,6 +72,8 @@ def main():
             run = [launcher]
         check(temp, [*run, "--check"], env=env)
         check(temp, [*run, "--invalid"], success=False, expected=script)
+        if os.name!="nt":
+            check_offline(launcher)
         # A valid ZIP after an incomplete transfer still must not pass a kit check.
         with zipfile.ZipFile(archive) as src, zipfile.ZipFile(new/"damaged.jar", "x") as dst:
             for item in src.infolist():

@@ -3,8 +3,8 @@ set -eu
 cd "$(dirname "$0")"
 mode=${1:---open}
 case "$mode" in
-    --open|--no-open|--check) ;;
-    *) echo "Start.command [--open|--no-open|--check]" >&2; exit 2 ;;
+    --open|--no-open|--check|--offline) ;;
+    *) echo "Start.command [--open|--no-open|--check|--offline]" >&2; exit 2 ;;
 esac
 if [ "$#" -gt 1 ]; then echo "Use one mode only." >&2; exit 2; fi
 jar=Temirobot-Simulator.jar
@@ -43,7 +43,7 @@ find_temirobot_java() {
     fi
     return 1
 }
-if find_temirobot_java; then
+if [ "$mode" != "--offline" ] && find_temirobot_java; then
     if [ -f "$jar" ]; then
         exec java "${args[@]}" -jar "$jar" "$mode"
     fi
@@ -56,11 +56,17 @@ if find_temirobot_java; then
         done
     fi
 fi
-echo "Для готового JAR нужна Java. Рекомендуется JDK 21 из Android Studio." >&2
-echo "Для пересборки из исходников нужны JDK 21 и Python 3.11." >&2
-if [ "$mode" = "--open" ] && [ -f index.html ] && command -v open >/dev/null 2>&1; then
-    echo "Открываю встроенные повторы без Java."
-    exec open index.html
+if [ "$mode" != "--offline" ]; then
+    echo "Для готового JAR нужна Java. Рекомендуется JDK 21 из Android Studio." >&2
+    echo "Для пересборки из исходников нужны JDK 21 и Python 3.11." >&2
 fi
-echo "Для просмотра без Java распакуйте ZIP с исходниками и откройте sim/index.html." >&2
+if [ "$mode" = "--open" ] || [ "$mode" = "--offline" ]; then
+    for page in sim/index.html index.html; do
+        if [ -f "$page" ] && command -v open >/dev/null 2>&1; then
+            echo "Открываю сохранённые матчи без Java. Живой режим Duo недоступен."
+            exec open "$page"
+        fi
+    done
+fi
+echo "Для просмотра без Java откройте sim/index.html в распакованном комплекте." >&2
 exit 1
