@@ -111,15 +111,21 @@ dialog::backdrop{background:#113b34a0}
 }
 @media(max-width:390px){header .code{display:none}}
 @media print{
-  :root{font-size:10.5pt;background:white;color:#111}
-  @page{size:A4;margin:15mm}
+  :root{font:10.5pt/1.36 Arial,sans-serif;background:white;color:#111}
+  @page{size:A4;margin:13mm}
   .shell,main{display:block;margin:0;padding:0}
   #menu,header,dialog,footer,#drawing,button,.primary,.button,.actions,.skip{display:none!important}
-  h1{font-size:23pt}h2{font-size:15pt}h1,h2,h3,h4{break-after:avoid}
-  .scroll{overflow:visible}table{font-size:9pt;table-layout:fixed}tr,li{break-inside:avoid}th,td{padding:4px;min-width:0;overflow-wrap:anywhere}
+  h1{font-size:23pt;margin:4pt 0 12pt}h2{font-size:15pt;margin:15pt 0 7pt}
+  h3,h4{margin:11pt 0 5pt}h1,h2,h3,h4{break-after:avoid}
+  p,li,blockquote,pre,#paper-notes{orphans:3;widows:3}
+  p,.scroll,ul,ol,pre,blockquote{margin-bottom:6pt}
+  .scroll{overflow:visible}table{font-size:9pt;line-height:1.35;table-layout:fixed}
+  tr,li,#mentor>p:last-of-type{break-inside:avoid}th,td{padding:3pt;min-width:0;overflow-wrap:anywhere}
   pre{overflow:visible;white-space:pre-wrap}
   a{color:inherit;text-decoration:none}mark,mark.active{background:transparent}
-  #checks{display:block;padding:0}
+  .task{margin-bottom:5pt;gap:5pt;grid-template-columns:15pt minmax(0,1fr)}
+  .task input{width:12pt;height:12pt;margin:2pt 0 0}
+  #checks{display:block;margin:10pt 0;padding:0}
   #checks>.entry,#checks>label,#checks>.small{display:none}
-  #checks>#paper-notes[hidden]{display:block!important;white-space:pre-wrap}
+  #checks>#paper-notes[hidden]{display:block!important;white-space:pre-wrap;overflow-wrap:anywhere}
 }

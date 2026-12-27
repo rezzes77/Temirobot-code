@@ -117,6 +117,14 @@ async function main(){
     assert.match(await at('#paper-notes').innerText(),/Остановлено\./);
     assert.equal(await at('#notes').isVisible(),false);
     assert.equal(await at('article:visible').count(),1);
+    // Check actual paged media with filled notes, in memory. Font metrics can differ by OS.
+    const avoid=await at('#mentor > p:last-of-type').evaluate(p=>getComputedStyle(p).breakInside);
+    assert.equal(avoid,'avoid');
+    const print=await page.pdf({format:'A4',preferCSSPageSize:true,printBackground:true});
+    assert.equal(print.subarray(0,5).toString(),'%PDF-');
+    const pagesPrinted=(print.toString('latin1').match(/\/Type\s*\/Page\b/g)||[]).length;
+    assert.ok(pagesPrinted>=2 && pagesPrinted<=5,'Unexpected length of printed mentor checklist '+pagesPrinted);
+    console.log('Guide A4 PASS filled mentor checklist, pages',pagesPrinted);
     await page.emulateMedia({media:'screen'});
     page.once('dialog',d=>d.accept());
     await at('#reset').click();
