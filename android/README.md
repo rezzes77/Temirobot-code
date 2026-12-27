@@ -4,7 +4,7 @@
 
 Перед работой на стенде откройте [обзор](../README.md), [режимы для водителей](../docs/DRIVERS.md) и [проверки с наставником](../docs/MENTOR.md). Режимы Match заблокированы до подтверждения оборудования. Кнопка Run в Studio может установить приложение на подключённый контроллер. Для одной только сборки используйте Build или сценарий `./tools/verify.sh assemble` из корня исходников.
 
-Ниже сохранена исходная справка FIRST по SDK.
+Ниже приведена справка FIRST по SDK. Ссылки на два перемещённых примера и две задачи GitHub исправлены для этой копии.
 
 ## NOTICE
 
@@ -258,8 +258,8 @@ voltage was not updated on driver station if OpMode did not send any telemetry.
 ### Bug Fixes
 
 * Fix an internal bug where if the RUN_TO_POSITION run mode was specified before a target position, recovery would require a power cycle. A side effect of this fix is that a stack trace identifying the location of the error is always produced in the log. Fixes issue [1345](https://github.com/FIRST-Tech-Challenge/FtcRobotController/issues/1345).
-* Throws a helpful exception if region of interest is set to null when building a PredominantColorProcessor. Also sets the default RoI to the full frame. Addresses issue [1076](FIRST-Tech-Challenge/FtcRobotController#1076)
-* Throws a helpful exception if user tries to construct an ImageRegion with malformed boundaries.  Addresses issue [1078](FIRST-Tech-Challenge/FtcRobotController#1078)
+* Throws a helpful exception if region of interest is set to null when building a PredominantColorProcessor. Also sets the default RoI to the full frame. Addresses issue [1076](https://github.com/FIRST-Tech-Challenge/FtcRobotController/issues/1076)
+* Throws a helpful exception if user tries to construct an ImageRegion with malformed boundaries.  Addresses issue [1078](https://github.com/FIRST-Tech-Challenge/FtcRobotController/issues/1078)
 
 ## Version 10.1.1 (20241102-092223)
 
@@ -634,8 +634,8 @@ This is a bug fix only release to address the following four issues.
   * The exception text in the popup window is both zoomable and scrollable just like a webpage.
   * Pressing the "OK" button in the popup window will return to the main screen of the Driver Station and allow an OpMode to be run again immediately, without the need to perform a "Restart Robot"
 * Adds new Java sample to demonstrate using a hardware class to abstract robot actuators, and share them across multiple OpModes.
-  * Sample OpMode is [ConceptExternalHardwareClass.java](FtcRobotController/src/main/java/org/firstinspires/ftc/robotcontroller/external/samples/ConceptExternalHardwareClass.java)
-  * Abstracted hardware class is [RobotHardware.java](FtcRobotController/src/main/java/org/firstinspires/ftc/robotcontroller/external/samples/RobotHardware.java)
+  * Sample OpMode is [ConceptExternalHardwareClass.java](FtcRobotController/src/main/java/org/firstinspires/ftc/robotcontroller/external/samples/externalhardware/ConceptExternalHardwareClass.java)
+  * Abstracted hardware class is [RobotHardware.java](FtcRobotController/src/main/java/org/firstinspires/ftc/robotcontroller/external/samples/externalhardware/RobotHardware.java)
 * Updates RobotAutoDriveByGyro_Linear Java sample to use REV Control/Expansion hub IMU.
 * Updates Vuforia samples to reference PowerPlay assets and have correct names and field locations of image targets.
 * Updates TensorFlow samples to reference PowerPlay assets.
