@@ -39,7 +39,7 @@ public final class Desktop {
             }
         }
         for (String required:new String[]{"index.html","boot.js","scout-data.js","examples.js","crew-demo.js",
-                "live-demo.js","t5-field.pdf","charuco-a4.pdf"})
+                "live-demo.js","black.js","black-panel.js","t5-field.pdf","charuco-a4.pdf"})
             if (!files.containsKey(required)) throw new IOException("missing "+required);
         return files;
     }

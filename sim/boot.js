@@ -5,6 +5,7 @@
   const sectionNames={match:'Матч',crew:'Duo',runs:'Серии',season:'Сезон',navigation:'Навигация',log:'Журнал',labels:'Разметка'};
   sectionNames.practice='Наблюдатель';
   sectionNames.optics='Limelight';
+  sectionNames.black='Чёрные мячи BB9.5';
   sectionNames.mount='Крепление Limelight';
   sectionNames.intrinsics='Объектив Limelight';
   sectionNames.wheels='Энкодеры колёс';
@@ -29,7 +30,7 @@
     page=id;
     for(const el of $$('.view')) el.hidden=el.id!==id;
     for(const a of $$('#pages a')) {
-      const current=['practice','optics','mount','wiring','intrinsics'].includes(id)?'log':
+      const current=['practice','optics','black','mount','wiring','intrinsics'].includes(id)?'log':
         ['score','scout'].includes(id)?'season':id==='wheels'?'navigation':id==='live'?'crew':id;
       if(a.hash==='#'+current) a.setAttribute('aria-current','page');
       else a.removeAttribute('aria-current');

@@ -1,6 +1,8 @@
 """Offline checks. No USB, network, or SDK required."""
 import contextlib
 import io
+import json
+from tempfile import TemporaryDirectory
 from pathlib import Path
 import runpy
 import unittest
@@ -91,6 +93,43 @@ class MonitorTest(unittest.TestCase):
         result, text = self.simulate(slot=0, argv=args, frozen=True, supplier=extended)
         self.assertEqual(result, 4)
         self.assertNotIn('шаров 3', text)
+
+    def test_record(self):
+        def live(n):
+            return dict(extended(n), cl=12.0, not_part_of_log='do not export')
+        with TemporaryDirectory() as work:
+            file=Path(work)/'Серия 1.jsonl'
+            args=('--slot','0','--record',str(file))
+            result,_=self.simulate(slot=0,argv=args,supplier=live)
+            self.assertEqual(result,0)
+            text=file.read_text()
+            self.assertNotIn('not_part_of_log',text)
+            self.assertNotIn('do not export',text)
+            events=list(map(json.loads,text.splitlines()))
+            self.assertEqual(events[0],dict(format='Temirobot BB9.5 1',slot=0,source='monitor'))
+            self.assertEqual(events[-1],dict(end='CLOSED',samples=20))
+            self.assertEqual(len(events),22)
+            for i,row in enumerate(events[1:-1],1):
+                self.assertEqual(sorted(row),sorted(['idx','ts','t','fps','pID','v','cl','tl','PythonOut']))
+                self.assertEqual(row['idx'],i)
+                self.assertEqual(row['PythonOut'][1],i)
+                self.assertEqual(row['v'],0)
+                self.assertEqual(row['fps'],81)
+            self.assertEqual(self.simulate(slot=0,argv=args,supplier=live)[0],5)
+            self.assertEqual(file.read_text(),text)
+            file.unlink()
+            self.assertEqual(self.simulate(slot=0,argv=args,supplier=live,frozen=True)[0],4)
+            self.assertEqual(len(file.read_text().splitlines()),22)
+            file.unlink()
+            self.assertEqual(self.simulate(slot=0,argv=args,supplier=extended)[0],0)
+            self.assertEqual(file.read_text().count('"issue":"VALUE"'),20)
+            file.unlink()
+            self.assertEqual(self.simulate(slot=9,argv=args,supplier=extended)[0],3)
+            self.assertEqual(json.loads(file.read_text().splitlines()[-1])['end'],'INTERRUPTED')
+            file.unlink()
+            self.assertEqual(self.simulate(slot=9,argv=('--record',str(file)))[0],0)
+            self.assertEqual(file.read_text().count('"issue":"FORMAT"'),20)
+
 
     def test_summary(self):
         result, text = self.simulate()

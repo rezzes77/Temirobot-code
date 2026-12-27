@@ -61,6 +61,7 @@ def build_jar(classes, destination):
              "live.js","drill.js","live.css","live-demo.js",
              "scout.js","scout-panel.js","scout-data.js","scout.css",
              "observations.js","trace.js","optics.js","optics.css","survey.js","stand.js",
+             "black.js","black-panel.js","black.css",
              "profile.js","config.js","wiring.js","wiring.css",
              "lens.js","lens-panel.js","lens.css",
              "mount.js","fixture.js","mount.css","wheels.js","counter.js","counter.css"} <= assets, "missing assets")
@@ -112,6 +113,10 @@ def demonstrations(check):
     """Only committed sample data is embedded. Training logs are never included in releases."""
     rows = {name: (ROOT / f"data/demo/{name}.csv").read_text(encoding="utf-8")
             for name in ("duo", "robot", "health", "observer")}
+    for i in range(1,4):
+        trace=(ROOT/f"data/demo/bb95-{i}.jsonl").read_text(encoding="ascii")
+        require(json.loads(trace.splitlines()[0])["source"]=="synthetic","no real BB9.5 logs")
+        rows["bb95_"+str(i)]=trace
     for kind in ("color", "tag"):
         trace = (ROOT / f"data/demo/{kind}-trace.jsonl").read_text(encoding="ascii")
         require(json.loads(trace.splitlines()[0])["source"] == "SYNTHETIC", "no physical camera data")

@@ -132,6 +132,11 @@ def sdk(out,experiment=None):
             "-cp",str(out)+os.pathsep+cp,"tests.sdk.InputCost")
         run("java","-ea","-cp",str(out)+os.pathsep+cp,
             "com.qualcomm.hardware.limelightvision.SeasonPacketTest")
+        oracle=out/"black-checked.csv"
+        run("java","-ea","-Xmx48m","-cp",str(out)+os.pathsep+cp,
+            "com.qualcomm.hardware.limelightvision.RecordedBlackTest",oracle)
+        if shutil.which("node"):
+            run("node","--max-old-space-size=48","tools/vision/test_black.cjs",oracle)
         run("java","-ea","-cp",str(out)+os.pathsep+cp,
             "org.firstinspires.ftc.teamcode.camera.VisionJournalTest")
     print("TeamCode files",len(main),"SDK test classes",len(tests))
@@ -223,6 +228,7 @@ def check_venv():
 def vision(out):
     check_venv()
     run(PY,"-B","tools/vision/test_ll_monitor.py","-v")
+    run(PY,"-B","tools/vision/black_demo.py")
     run(PY,"-B","tools/vision/field_eval.py","--self-test")
     run(PY,"-B","tools/vision/series_check.py")
     run(*JAVAC,"-d",out,JAVA/"vision/CameraGeometry.java",ROOT/"tests/vision/LensOracle.java")
@@ -285,7 +291,8 @@ def apk_info():
                 raise ValueError("Missing "+name)
         for name in ["Ltests/Fixture;","Ltests/Rig;","Ltests/IntegratedMatch;","Ltests/sim/","Lcom/sun/net/httpserver/",
                      "TEMIROBOT_MOCK_RADIO_OUTSIDE_APK","TEMIROBOT_MOCK_CAMERA_OUTSIDE_APK",
-                     "Ltests/sdk/","Lcom/qualcomm/robotcore/eventloop/opmode/LifecycleFlags;",
+                     "Ltests/sdk/","Lcom/qualcomm/hardware/limelightvision/RecordedBlackTest;",
+                     "Lcom/qualcomm/robotcore/eventloop/opmode/LifecycleFlags;",
                      "Lorg/firstinspires/ftc/teamcode/opmode/LogicalDuo;",
                      "Lorg/firstinspires/myamircode/teamcode/MyAmirAuto;"]:
             if name.encode() in dex:
@@ -386,7 +393,7 @@ def main():
                 for row in body.splitlines():
                     if row.startswith(("Replay PASS","Soak PASS","Mac worst","CoreTest PASS","NamedDriveTest PASS","ManualTest PASS","MatchTest PASS","OK (","IntegratedMatch PASS","Integrated trace","Integrated viewer",
                             "MechanismsTest PASS","VisionTest PASS","VisionFlowTest PASS","HubContract PASS",
-                            "LimelightBallsTest PASS","LLPacketTest PASS","SeasonPacketTest PASS","VisionJournalTest PASS",
+                            "LimelightBallsTest PASS","LLPacketTest PASS","SeasonPacketTest PASS","VisionJournalTest PASS","BB9.5 ",
                             "Season stream","BlueCarpet PASS","Carpet stream","SeasonVision PASS","TagBench PASS","Tag pixels","SeasonVisionTest PASS","StreamMetricsTest PASS","FieldEval PASS",
                             "DuoTest PASS","DuoRehearsalTest PASS","BoundaryTest PASS","CrewLabTest PASS","LiveLab PASS","RecorderTest","InventoryProofTest","NavigationTest","NavigationBench",
                             "Scout index PASS","Team profiles PASS","FloorObservation PASS","Floor trial PASS","Live Duo demo PASS",

@@ -364,6 +364,7 @@
       group('actions',file,action('eye-open','Открыть JSONL',()=>{ stop();file.click(); },'btn primary','folder'),
         action('eye-colors','Пример с мячами',()=>demo('color')),action('eye-tags','Пример с метками',()=>demo('tag')),
         action('eye-stand','Сверить с замерами',stand,'btn outline','compare'),
+        action('eye-black','Чёрные мячи',()=>{stop();T.view('black');},'btn outline','camera'),
         action('eye-mount','Крепление камеры',()=>{stop();T.view('mount');},'btn outline','camera'),
         action('eye-lens','Объектив',()=>{stop();T.view('intrinsics');},'btn outline','focus'),
         action('eye-export','Координаты CSV',()=>{ stop();save(log.h.run+'-observations.csv',trace.csv(log),'text/csv;charset=utf-8'); },'btn outline','save'),

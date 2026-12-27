@@ -4,6 +4,7 @@ import argparse
 import http.client
 import json
 import math
+from pathlib import Path
 import re
 import statistics
 import subprocess
@@ -105,13 +106,68 @@ def main(argv=()):
     parser = argparse.ArgumentParser(description='Диагностика USB Limelight 3A без переключения пайплайна.')
     parser.add_argument('--slot', type=int, choices=(0, 9), default=9,
                         help='Ожидаемый активный слот камеры, по умолчанию 9.')
-    expected = parser.parse_args(argv).slot
+    parser.add_argument('--record', type=Path, metavar='NAME.jsonl',
+                        help='Новый файл числовых ответов BB9.5 для тренажёра. Кадры не сохраняются.')
+    args = parser.parse_args(argv)
+    expected = args.slot
+    if args.record and args.record.suffix.lower() != '.jsonl':
+        parser.error('Для журнала укажите новый файл .jsonl')
     print('Limelight 3A · замер за 10 с · опрос 2 раза в секунду · FPS сообщает камера')
     print('Для первой цели положительный yaw означает влево, положительный pitch — вверх.')
     local = usb()
     if not local:
         print('USB Limelight не найден. Подключите камеру без нажатия синей кнопки и дождитесь загрузки.')
         return 2
+    if not args.record:
+        return observe(local, expected)
+    try:
+        target = args.record.open('x', encoding='utf-8')
+    except OSError:
+        print('Не удалось создать журнал. Выберите новое имя в доступной папке.')
+        return 5
+    with target:
+        trace = Trace(target, expected)
+        outcome = observe(local, expected, trace)
+        trace.write(dict(end='CLOSED' if outcome in (0, 4) else 'INTERRUPTED', samples=trace.total))
+    print('Журнал опроса', args.record, '· записей', trace.total)
+    return outcome
+
+
+class Trace:
+    """Bounded numerical sample. No operator details, images, IP or other USB inventory."""
+    def __init__(self, target, expected):
+        self.target = target
+        self.total = 0
+        self.start = time.monotonic()
+        self.first = None
+        self.write(dict(format='Temirobot BB9.5 1', slot=expected, source='monitor'))
+
+    def write(self, record):
+        self.target.write(json.dumps(record, allow_nan=False, separators=(',', ':'))+'\n')
+        self.target.flush()
+
+    def add(self, frame, rate):
+        self.total += 1
+        row = dict(idx=self.total, t=round((time.monotonic()-self.start)*1000),
+                   fps=rate if number(rate) and 0 <= rate <= 1000 else None)
+        # Keep repeated, invalid and missing packets in the denominator. The offline
+        # reader runs independent checks of timing, structure, angles and sequence.
+        data = frame.get('PythonOut') if isinstance(frame, dict) else None
+        if not isinstance(data, list) or len(data) != 32 or data[0] != 7401:
+            row['issue'] = 'FORMAT'
+        elif (not all(number(v) and abs(v) <= 1000000 for v in data)
+              or not all(number(frame.get(k)) and 0 <= frame[k] < 1e13 for k in ('pID','v','ts','cl','tl'))
+              or frame['ts'] <= 0 or frame['v'] not in (0, 1)):
+            row['issue'] = 'VALUE'
+        else:
+            if self.first is None:
+                self.first = frame['ts']
+            row.update(pID=frame['pID'], ts=round(frame['ts']-self.first+1, 6), v=frame['v'],
+                       cl=frame['cl'], tl=frame['tl'], PythonOut=data)
+        self.write(row)
+
+
+def observe(local, expected, trace=None):
     rates, delays = [], []
     last, fresh = None, False
     end = time.monotonic()+10
@@ -134,6 +190,8 @@ def main(argv=()):
             rates.append(fps)
         response = get(local, '/results')
         frame = response.get('Results', response)
+        if trace is not None:
+            trace.add(frame, fps)
         result = packet(frame, last, expected) if isinstance(frame, dict) else None
         fresh = result is not None and last is not None
         message = 'нет нового пакета 7301 или 7401'
