@@ -20,13 +20,14 @@ from black_demo import timeline
 from far_ball_scenes import scenes as distant
 
 RESULT=trial.ROOT/"data/vision/black_trial.json"
+FRESH=trial.ROOT/"data/vision/black_fresh.json"
 MODES=("base","wide","motion","contrast","lab")
 REPEATS={"tune":2,"check":4}
 
 
-def load_scripts(work):
+def load_scripts(work,modes=MODES):
     scripts={}
-    for name in MODES:
+    for name in modes:
         path=work/(name+".py")
         path.write_text(trial.make(name),encoding="utf-8")
         scripts[name]=load("bb_"+name,path)
@@ -88,15 +89,35 @@ def metrics(values):
     return row
 
 
-def study(scripts,part):
+def intervals(pairs):
+    """Paired cluster bootstrap: draw whole clips with replacement, not correlated frames."""
+    seed=587210
+    rng=np.random.default_rng(seed)
+    totals=np.array(pairs,dtype=np.int64)
+    n=len(totals)
+    batches=[]
+    for _ in range(80):
+        draws=rng.integers(n,size=(25,n))
+        batches.append(totals[draws].sum(axis=1))
+    a,b,c,d,truth=np.concatenate(batches,axis=0).T
+    def bounds(x):
+        return [round(float(v),6) for v in np.percentile(x,[2.5,97.5])]
+    return dict(seed=seed,resamples=len(a),unit="whole clip",
+                precisionDelta=bounds(c/(c+d)-a/(a+b)),recallDelta=bounds((c-a)/truth),
+                falsePerClipDelta=bounds((d-b)/n))
+
+
+def study(scripts,part,candidate="lab",cases=None):
     summary=defaultdict(Stats)
     per_group=defaultdict(lambda:defaultdict(Stats))
     per_sequence=Counter()
     changes=Counter()
     sides=Counter()
     timing=time.perf_counter()
+    modes=tuple(scripts)
+    pairs=[]
     clips=0
-    for case in scenes.trials(part,REPEATS[part]):
+    for case in cases if cases is not None else scenes.trials(part,REPEATS[part]):
         clips+=1
         for module in scripts.values():
             reset(module)
@@ -105,10 +126,11 @@ def study(scripts,part):
         for i,(frame,truth) in enumerate(case.frames()):
             # Rotate execution order to reduce order bias. Script has overlays disabled,
             # and never receives a previous method's processed frame.
-            cycle=(case.index+i)%len(MODES)
+            cycle=(case.index+i)%len(modes)
             detected={}
             frame.flags.writeable=False
-            for name in MODES[cycle:]+MODES[:cycle]:
+            per_clip["truth"]+=len(truth)
+            for name in modes[cycle:]+modes[:cycle]:
                 script=scripts[name]
                 begin=time.perf_counter_ns()
                 p=script.runPipeline(frame,[])[2]
@@ -130,20 +152,23 @@ def study(scripts,part):
                     sides[name+"FirstMiss"]+=len(truth)-len(assigned)
                 if i>=8 and case.scenario in ("solo","pair"):
                     sides[name+"AfterLoss"]+=len(found)
-                if name in ("base","lab"):
+                if name in ("base",candidate):
                     for group in ("step"+str(case.step),"primaryDiameter"+str(case.diameter),
                                   "blur"+str(case.blur),case.scenario):
                         per_group[group][name].add(found,truth,first=i==0)
-            changes["gained"]+=len(detected["lab"]-detected["base"])
-            changes["lost"]+=len(detected["base"]-detected["lab"])
+            changes["gained"]+=len(detected[candidate]-detected["base"])
+            changes["lost"]+=len(detected["base"]-detected[candidate])
+        pairs.append([per_clip[key] for key in ("baseTP","baseFP",candidate+"TP",candidate+"FP","truth")])
         for suffix in ("TP","FP"):
-            diff=per_clip["lab"+suffix]-per_clip["base"+suffix]
+            diff=per_clip[candidate+suffix]-per_clip["base"+suffix]
             per_sequence[suffix+("Up" if diff>0 else "Down" if diff<0 else "Same")]+=1
     out=dict(source=part,clips=clips,elapsedSeconds=round(time.perf_counter()-timing,4),
-             overall={name:metrics(summary[name]) for name in MODES},
+             overall={name:metrics(summary[name]) for name in modes},
              groups={k:{name:metrics(v) for name,v in sorted(values.items())} for k,values in sorted(per_group.items())},
              paired=dict(changes),byClip=dict(per_sequence),streaks=dict(sides))
-    if any(sides[k+"AfterLoss"]!=0 for k in MODES):
+    if cases is not None:
+        out["pairedBootstrap"]=intervals(pairs)
+    if any(sides[k+"AfterLoss"]!=0 for k in modes):
         raise ValueError("false positives after loss")
     print(part,clips,"paired clips",dict(changes),dict(per_sequence),flush=True)
     for name,row in out["overall"].items():
@@ -160,23 +185,32 @@ def accuracy(data):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("stage",choices=["smoke","tune","full","repeat"])
+    p.add_argument("stage",choices=["smoke","tune","full","repeat","fresh","fresh-repeat"])
     p.add_argument("--write",type=Path,help="new benchmark report path")
     args=p.parse_args()
-    if args.write and args.stage!="full":
-        p.error("only full writes a new study")
+    if args.write and args.stage not in ("full","fresh"):
+        p.error("only full or fresh writes a new study")
     start=time.perf_counter()
     cpu=time.process_time()
-    cv2.setNumThreads(1)
+    # With GCD on macOS setNumThreads(1) can report every core. Use 0 to disable the parallel backend.
+    cv2.setNumThreads(0)
+    fresh=args.stage.startswith("fresh")
+    modes=("base","lab","shape","trial") if fresh else MODES
     with tempfile.TemporaryDirectory(prefix="BB96 ") as tmp:
-        scripts=load_scripts(Path(tmp).resolve())
+        scripts=load_scripts(Path(tmp).resolve(),modes)
         examples(scripts["lab"])
         if args.stage=="smoke":
+            examples(load_scripts(Path(tmp).resolve(),("trial",))["trial"])
             return
-        result={"script_sha256":{k:hashlib.sha256(trial.make(k).encode()).hexdigest() for k in MODES},
+        result={"script_sha256":{k:hashlib.sha256(trial.make(k).encode()).hexdigest() for k in modes},
                 "library":cv2.__version__,"overlays":False,"frame":[640,480]}
-        for split in (("tune",) if args.stage=="tune" else ("tune","check")):
-            result[split]=study(scripts,split)
+        if fresh:
+            from black_fresh import independent
+            examples(scripts["trial"])
+            result["fresh"]=study(scripts,"fresh","trial",independent())
+        else:
+            for split in (("tune",) if args.stage=="tune" else ("tune","check")):
+                result[split]=study(scripts,split)
         seconds=time.perf_counter()-start
         use=time.process_time()-cpu
         host={"system":platform.system(),"arch":platform.machine(),"opencvThreads":cv2.getNumThreads(),
@@ -191,8 +225,8 @@ def main():
             with args.write.open("x",encoding="utf-8") as out:
                 json.dump(result,out,indent=2,sort_keys=True,allow_nan=False)
                 out.write("\n")
-        if args.stage=="repeat":
-            original=json.loads(RESULT.read_text())
+        if args.stage in ("repeat","fresh-repeat"):
+            original=json.loads((FRESH if fresh else RESULT).read_text())
             if accuracy(result)!=accuracy(original):
                 raise ValueError("the repeat differs from the saved non-timing result")
             print("BB9.6-LAB repeat PASS all non-timing results")

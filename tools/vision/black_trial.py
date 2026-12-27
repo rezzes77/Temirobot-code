@@ -13,6 +13,15 @@ FILTER="""        if tiny:
                 continue
 """
 
+SHAPE="""        if small:
+            # Ratios do not depend on the overall brightness scale. A dark shell
+            # should include shadows, not just an isolated bright stripe.
+            low, high, _, _ = cv2.minMaxLoc(_b[rect], mask=core)
+            spread = sd[0, 0]
+            if b-low < .85*spread or high-low < 3.0*spread:
+                continue
+"""
+
 MOTION="""_older = []
 
 
@@ -42,12 +51,12 @@ def make(mode="lab"):
     text=base.decode()
     if mode=="base":
         return text
-    if mode not in ("lab","contrast","motion","wide"):
+    if mode not in ("lab","contrast","motion","wide","shape","trial"):
         raise ValueError(mode)
-    if mode in ("lab","contrast"):
+    if mode in ("lab","contrast","shape","trial"):
         anchor="        if not tiny and not _hole_pair("
-        text=text.replace(anchor,FILTER+anchor)
-    if mode in ("motion","lab"):
+        text=text.replace(anchor,(SHAPE if mode in ("shape","trial") else FILTER)+anchor)
+    if mode in ("motion","lab","trial"):
         text=text.replace("def _confirm(hits):",MOTION+"def _confirm(hits):")
         text=text.replace("                for _, px, py, pr in _previous):",
                           "                for _, px, py, pr in _previous) or _coherent(x, y, r):")
@@ -57,10 +66,11 @@ def make(mode="lab"):
                         if "_previous.clear()" in line else line for line in text.split("\n"))
     if mode=="wide":
         text=text.replace("max(3, .8*r)**2","max(7, 2.20*r)**2")
-    if mode=="lab":
-        if text.count("_older.clear()")!=3 or "_coherent(x, y, r):\n            confirmed" not in text or FILTER not in text:
+    if mode in ("lab","trial"):
+        target=SHAPE if mode=="trial" else FILTER
+        if text.count("_older.clear()")!=3 or "_coherent(x, y, r):\n            confirmed" not in text or target not in text:
             raise ValueError("Unexpected baseline")
-        text=text.replace("BB9.5","BB9.6-LAB")
+        text=text.replace("BB9.5","BB9.6B-LAB" if mode=="trial" else "BB9.6-LAB")
         text=text.replace("# Paste this entire file into the Limelight. No file, clock or network access.",
                           "# Unverified lab candidate. Spare Python slot only. No file, clock or network access.")
     return text
@@ -69,11 +79,11 @@ def make(mode="lab"):
 def export(path):
     if path.suffix.lower()!=".py":
         raise ValueError("Choose a new .py file")
-    source=make()
-    compile(source,"BB9.6-LAB","exec")
+    source=make("trial")
+    compile(source,"BB9.6B-LAB","exec")
     with path.open("x",encoding="utf-8",newline="\n") as out:
         out.write(source)
-    print("BB9.6-LAB synthetic evaluation only",path,sha256(path.read_bytes()).hexdigest())
+    print("BB9.6B-LAB synthetic evaluation only",path,sha256(path.read_bytes()).hexdigest())
 
 
 if __name__=="__main__":
