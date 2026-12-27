@@ -88,10 +88,19 @@ assert.equal(B.compare(B.parse(build(a,b,lost,d,e)),7).maxMiss,2);
 assert.equal(B.compare(B.parse(build(a,b,lost,d,e)),7).missing,2);
 const goodText=build(a,b);
 const labFrame=r=>({...r,pID:3,v:1,PythonOut:[7496,...r.PythonOut.slice(1)]});
-const labText=build(...[a,b,c].map(labFrame)).replace('BB9.5','BB9.6D-LAB').replace('"slot":0','"slot":3');
+const labSession=(...rows)=>build(...rows.map(labFrame)).replace('BB9.5','BB9.6D-LAB').replace('"slot":0','"slot":3');
+const labText=labSession(a,b,c);
 const lab=B.parse(labText);
 assert.equal(lab.lab,true);assert.equal(lab.protocol,7496);
-assert.equal(lab.accepted,0);assert.equal(lab.observed,4);
+// The first packet primes the stream. Subsequent packets carry 2 or 3 observations per frame.
+assert.equal(lab.accepted,0);assert.equal(lab.observed,archive?6:4);
+for(const tail of [[b,c],[b,y],[b,c,d]]) {
+  const sample=B.parse(labSession(a,...tail));
+  assert.equal(sample.rows[0].state,'WAIT_NEXT');
+  assert.deepEqual(sample.rows.slice(1).map(row=>row.points.length),tail.map(row=>row.PythonOut[2]));
+  assert.equal(sample.observed,tail.reduce((n,row)=>n+row.PythonOut[2],0));
+  assert.ok(sample.rows.every(row=>row.accepted===0));
+}
 assert.equal(lab.rows[1].state,'LAB_ONLY');
 assert.equal(lab.rows[1].v,1);
 assert.ok(B.csv(lab).includes('lab_protocol'));
