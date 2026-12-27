@@ -31,7 +31,9 @@ async function main(){
     assert.equal(all.length,45);
     assert.equal(await at('main article:not([hidden])').count(),1);
     assert.equal(await at('nav [aria-current="page"]').getAttribute('href'),'#start');
-    const pages=fs.readFileSync(path.resolve(__dirname,'../../sim/index.html'),'utf8');
+    const pages=fs.readFileSync(preview?path.resolve(__dirname,'../../sim/index.html'):path.join(root,'sim/index.html'),'utf8');
+    assert.equal(await at('a[href$=".pdf"]:not([target="_blank"])').count(),0);
+    assert.equal(await at('#start a[href^="qa/"][target="_blank"]').count(),3);
     let local=0;
     for(const url of links){
       if(/^https?:/.test(url))continue;
@@ -40,7 +42,7 @@ async function main(){
       assert.ok(p.startsWith(root+path.sep));
       if(!preview)assert.ok(fs.existsSync(p),'missing local reference '+p);
       if(p===file&&u.hash)assert.ok(u.hash==='#body'||all.includes(u.hash.slice(1)),'bad chapter '+u.hash);
-      if(p.endsWith('/sim/index.html')&&u.hash)assert.ok(pages.includes('id="'+u.hash.slice(1)+'"'),u.hash);
+      if(p.split(path.sep).slice(-2).join('/')==='sim/index.html'&&u.hash)assert.ok(pages.includes('id="'+u.hash.slice(1)+'"'),u.hash);
       local++;
     }
     console.log('Guide link check',local,'local references,',links.length-local,'explicit external links');
@@ -89,6 +91,17 @@ async function main(){
     await at('#rig').fill('Учебный робот № 1');
     await at('#notes').fill('Учебная проверка без подключения. Остановлено.');
     await at('#row-0').check();await at('#row-3').check();
+    if(!preview){
+      await goto('start');
+      for(const name of ['verification','extended','durability']){
+        const [report]=await Promise.all([page.waitForEvent('popup'),at('#start a[href="qa/'+name+'.txt"]').click()]);
+        await report.waitForLoadState();
+        assert.match(await report.locator('body').innerText(),/[А-Яа-яЁё]{4}/u,'unreadable Cyrillic in '+name);
+        await report.close();
+      }
+      await goto('mentor');
+      assert.match(await at('#notes').inputValue(),/Остановлено\./);
+    }
     await goto('start');await goto('mentor');
     assert.equal(await at('#row-0').isChecked(),true);
     assert.match(await at('#progress').textContent(),/2 из 16/);

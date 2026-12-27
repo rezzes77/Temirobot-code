@@ -69,7 +69,7 @@ function attributes(raw,file,isImage) {
   assert.ok(!isImage || !source,'Picture cannot be located in zip');
   let result=(isImage?'src':'href')+'="'+escape(href)+'"';
   if(source)result+=' data-source="'+escape(source)+'"';
-  if(href.startsWith('sim/'))result+=' target="_blank" rel="noopener"';
+  if(href.startsWith('sim/') || href.endsWith('.pdf'))result+=' target="_blank" rel="noopener"';
   if(!isImage && href.startsWith('limelight/'))result+=' download';
   return result;
 }

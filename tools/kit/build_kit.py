@@ -103,7 +103,8 @@ def content(folder,source,summary):
     subprocess.run(['node',str(TOOLS/'kit/make_guide.cjs'),rev,str(folder/'СТАРТ.html')],check=True,cwd=ROOT)
     (folder/'qa/release.json').write_text(json.dumps(summary,ensure_ascii=False,indent=2,allow_nan=False)+'\n',
                                           encoding='utf-8',newline='\n')
-    (folder/'qa/verification.txt').write_text(text_report(summary),encoding='utf-8',newline='\n')
+    # Local plain text has no HTTP charset. Preserve Cyrillic in browsers and Windows editors.
+    (folder/'qa/verification.txt').write_text(text_report(summary),encoding='utf-8-sig',newline='\n')
     return sorted(f.relative_to(folder) for f in folder.rglob('*') if f.is_file())
 
 
