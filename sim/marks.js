@@ -1,7 +1,7 @@
 /* Label and review contracts mirror tools/vision/field_eval.py. Decode at most one bitmap at once. */
 (() => {
   'use strict';
-  const kinds={POLLEN:'POLLEN',RED_NECTAR:'Красный NECTAR',BLUE_NECTAR:'Синий NECTAR',BLACK:'Чёрный · BB9.5'};
+  const kinds={POLLEN:'POLLEN',RED_NECTAR:'Красный NECTAR',BLUE_NECTAR:'Синий NECTAR',BLACK:'Чёрный мяч'};
   const palette={POLLEN:'#ffdc26',RED_NECTAR:'#ff6069',BLUE_NECTAR:'#53b7ff',BLACK:'#d0c4f6'};
   const separate='Соберите два отдельных набора для чёрных и цветных мячей.';
   const splits={tune:'Настройка',test:'Проверка',example:'Пример'};
@@ -84,7 +84,7 @@
       /^[a-f0-9]{64}$/.test(data.source),'Нужен новый отчёт field_eval.py ровно по открытым кадрам.');
     const byName=new Map(items.map(r=>[r.name,r])),result=new Map(),before=new Map();
     const model=data.model??'BB26.3', mode=data.mode??'stills';
-    const black=['BB9.5','BB9.6C-LAB'].includes(model), ordered=mode==='ordered',capacity=black?8:4;
+    const black=['BB9.5','BB9.6D-LAB'].includes(model), ordered=mode==='ordered',capacity=black?8:4;
     require((black || model==='BB26.3') && ['stills','ordered'].includes(mode),'Неизвестный режим анализа.');
     for(const row of data.details) {
       const item=byName.get(row.image);
@@ -130,6 +130,38 @@
     require(!ordered||Array.from(result.values()).some(r=>r.phase==='NEXT'),'В отчёте нет соседних кадров.');
     return result;
   }
+  // Reports are both checked against the same images and labels before joining.
+  // Compare individual labels even if two runs produced equal aggregate counts.
+  function pair(first,second) {
+    const [a,b]=first.model==='BB9.5'?[first,second]:[second,first];
+    const expected=window.Temi.blackLesson.reports;
+    require(a.model==='BB9.5' && b.model==='BB9.6D-LAB','Выберите отчёт BB9.5 и отчёт BB9.6D-LAB.');
+    require(a.version===expected[0].source && b.version===expected[1].source,
+      'Версии скриптов отличаются от проверенных в этой сборке. Каждый отчёт можно открыть отдельно.');
+    require(a.ordered===b.ordered && a.size===b.size,'Оба отчёта должны иметь одинаковый режим и число кадров.');
+    const diffs=new Map(),totals=new Map();
+    for(const [key,left] of a) {
+      const right=b.get(key);
+      require(right && left.file_sha256===right.file_sha256 && left.phase===right.phase &&
+        left.index===right.index,'Не совпадают кадры или границы серии.');
+      const name=left.split;
+      if(!totals.has(name))totals.set(name,{n:0,a:{tp:0,fp:0,fn:0},b:{tp:0,fp:0,fn:0},gained:0,lost:0});
+      const split=totals.get(name);
+      split.n++;
+      for(const [metric,row] of [[split.a,left],[split.b,right]]) {
+        metric.tp+=row.correct;
+        metric.fp+=row.predictions.length-row.correct;
+        metric.fn+=row.missed.length;
+      }
+      const gained=left.missed.filter(i=>!right.missed.includes(i));
+      const lost=right.missed.filter(i=>!left.missed.includes(i));
+      const from=left.predictions.length-left.correct,to=right.predictions.length-right.correct;
+      if(gained.length || lost.length || from!==to)diffs.set(key,{gained,lost,from,to});
+      split.gained+=gained.length;split.lost+=lost.length;
+    }
+    return {a,b,diffs,totals};
+  }
+
   /* Check dimensions before decoding and ignore rotation metadata, as does IMREAD_IGNORE_ORIENTATION. */
   async function imageFile(file,decode=false) {
     require(validImage(file.name),'Нужно простое имя PNG или JPEG. Используйте буквы, цифры, пробелы, _ и дефис.');
@@ -178,5 +210,5 @@
     if(bitmap.width!==w || bitmap.height!==h) { bitmap.close();throw new Error('Размер после декодирования отличается.'); }
     return bitmap;
   }
-  window.Temi.marks={kinds,palette,splits,validSet,validatePoint,add,ready,sameSeries,csv,parseCSV,review,imageFile};
+  window.Temi.marks={kinds,palette,splits,validSet,validatePoint,add,ready,sameSeries,csv,parseCSV,review,imageFile,pair};
 })();

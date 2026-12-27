@@ -56,7 +56,7 @@ def examples(folder):
 
 def check_pan(folder):
     from black_trial import make
-    source=hashlib.sha256(make("indoor").encode()).hexdigest()
+    source=hashlib.sha256(make("mixed").encode()).hexdigest()
     _,im,labels=list(distant())[-2]
     x,y,r=labels[0]
     rows=[]
@@ -66,14 +66,14 @@ def check_pan(folder):
         rows.append((f"pan_{index:02}.png","turn",frame,[('BLACK',x+shift,y,r)]))
     path=write(folder/'Поворот',rows)
     trial=score(path,ordered=True,trial=True)
-    need(trial['model']=='BB9.6C-LAB' and trial['source']==source,'lab ID and hash')
+    need(trial['model']=='BB9.6D-LAB' and trial['source']==source,'lab ID and hash')
     need([row['correct'] for row in trial['details']]==[0,0,1,1]*2,'three fresh frames per run')
     need(trial['details'][4]['phase']=='GAP' and trial['results']['example']['total']['fp']==0,'reset on gap')
     need(trial['isolated']['example']['tp']==score(path,trial=True)['results']['example']['total']['tp']==0,
          'isolated frame borrowed history')
     need(score(path,ordered=True)['results']['example']['total']['tp']==0,'unexpected baseline change')
     reject(lambda:score(path,ordered=True,black=True,trial=True))
-    print("BB9.6C-LAB PASS cold, history, gap and source digest")
+    print("BB9.6D-LAB PASS cold, history, gap and source digest")
 
 
 def verify(folder):

@@ -230,6 +230,7 @@ def vision(out):
     run(PY,"-B","tools/vision/test_ll_monitor.py","-v")
     run(PY,"-B","tools/vision/black_demo.py")
     run(PY,"-B","tools/vision/black_bench.py","smoke")
+    run(PY,"-B","tools/vision/black_lesson.py")
     run(PY,"-B","tools/vision/field_eval.py","--self-test")
     run(PY,"-B","tools/vision/series_check.py")
     run(*JAVAC,"-d",out,JAVA/"vision/CameraGeometry.java",ROOT/"tests/vision/LensOracle.java")

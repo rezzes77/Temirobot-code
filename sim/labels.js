@@ -6,6 +6,7 @@
   const M=T.marks;
   const current=()=>items[index];
   let items=[], index=0, version=0, busy=false, active=false, bitmap=null, drag=null, dirty=false, reviews=null, currentKind='POLLEN';
+  let comparison=null;
   const short={POLLEN:'P',RED_NECTAR:'R',BLUE_NECTAR:'B',BLACK:'K'};
   const warn=text=>message($('mark-error'),text);
   function unsaved(ev) {
@@ -139,20 +140,56 @@
     const notes=[];
     if(d.flags&3) notes.push('Пакет отклонён.');
     if(d.flags&4) notes.push('Синий фон может мешать.');
-    if(reviews.model==='BB9.5'||reviews.model==='BB9.6C-LAB')notes.push('Скрипт не передаёт уверенность.');
+    if(reviews.model==='BB9.5'||reviews.model==='BB9.6D-LAB')notes.push('Скрипт не передаёт уверенность.');
     else if(d.count>4) notes.push('В координатах доступны только первые четыре из '+d.count+'.');
     if(reviews.ordered) {
       notes.push({FIRST:'Первый кадр серии.',NEXT:'Учтён предыдущий кадр.',GAP:'Разрыв нумерации. История сброшена.'}[d.phase]);
       if(d.gained.length)notes.push('Только в серии найдены метки '+d.gained.map(i=>i+1).join(', ')+'.');
       if(d.lost.length)notes.push('При отдельной проверке видны ещё метки '+d.lost.map(i=>i+1).join(', ')+'.');
     }
+    if(comparison) {
+      const d=comparison.diffs.get(item.name);
+      if(!d)notes.push('Совпали найденные метки и число лишних целей.');
+      else {
+        if(d.gained.length)notes.push('Только в D видны метки '+d.gained.map(i=>i+1).join(', ')+'.');
+        if(d.lost.length)notes.push('Только в BB9.5 видны метки '+d.lost.map(i=>i+1).join(', ')+'.');
+        if(d.from!==d.to)notes.push('Лишние цели в BB9.5 и D соответственно '+d.from+' и '+d.to+'.');
+      }
+    }
     return group('stack',subtitle('Проверка модели',reviews.model),
       info([['Правильно',String(d.correct)],['Пропуски',String(d.missed.length)],['Лишние цели',String(d.predictions.length-d.correct)],...predictions]),
       note('Сплошные линии — разметка, пунктир — предсказания. × означает пропуск, + обозначает лишнюю цель. '+notes.join(' ')));
   }
+  function pairedTotals(out) {
+    const {a,b,diffs,totals}=comparison,rows=[],notes=[];
+    for(const [key,s] of totals) {
+      for(const [title,r] of [[a.model,s.a],[b.model,s.b]]) {
+        rows.push([M.splits[key],title,s.n,r.tp,r.fp,r.fn,pct(r.tp,r.tp+r.fp),pct(r.tp,r.tp+r.fn)]);
+      }
+      notes.push(note(M.splits[key]+' · только BB9.5 нашёл '+s.lost+' · только D нашёл '+s.gained+'.'));
+    }
+    const switches=['a','b'].map(key=>button('mark-model-'+key,comparison[key].model,()=>{
+      if(busy || !comparison)return;
+      reviews=comparison[key];refresh();draw();
+    }));
+    const jump=button('mark-difference','К следующему отличию',()=>{
+      if(busy || !comparison)return;
+      for(let step=1;step<=items.length;step++) {
+        const n=(step+index)%items.length;
+        if(comparison.diffs.has(items[n].name)) {selectFile(n);return;}
+      }
+    },'btn quiet','next');
+    out.replaceChildren(subtitle(comparison.demo?'Учебный пример · синтетика':'Сравнение на одних снимках',
+      a.ordered?'Кадры по порядку':'Отдельные кадры'),
+      T.layout.table(['Выборка','Скрипт','Кадры','TP','FP','FN','Точность','Полнота'],rows,'Сравнение скриптов'),
+      ...notes,note('Различия в найденных метках или числе ложных целей на '+diffs.size+' из '+a.size+' кадров. Выберите версию для просмотра на снимке.'),
+      group('actions',...switches,jump));
+    if(comparison.demo)out.append(note('Поворот и винт показывают улучшение. Блик и мелкий мяч показывают ошибки D. Это подобранные примеры, по ним нельзя оценить дальность или FPS.'));
+  }
   function totals() {
     const out=$('mark-score');out.hidden=!reviews;
     if(!reviews) {out.replaceChildren();return;}
+    if(comparison){pairedTotals(out);return;}
     const split=new Map();
     for(const d of reviews.values()) {
       if(!split.has(d.split)) split.set(d.split,{n:0,tp:0,fp:0,fn:0,isolated:{tp:0,fp:0,fn:0},gaps:0,gained:0,lost:0});
@@ -181,11 +218,21 @@
   }
   function refresh() {
     const activeItem=current(),locked=!!reviews,has=!!activeItem,ready=items.filter(M.ready).length;
+    $('mark-lesson').hidden=has;
+    $('mark-lesson').disabled=busy;
+    if(comparison) {
+      for(const key of ['a','b']) {
+        const active=reviews===comparison[key],b=$('mark-model-'+key);
+        b.disabled=busy;b.className=active?'btn primary':'btn outline';
+        b.setAttribute('aria-pressed',String(active));
+      }
+      $('mark-difference').disabled=busy||!comparison.diffs.size;
+    }
     $('mark-meter').textContent=has?'Размечено '+ready+' из '+items.length:'Кадры не открыты';
     $('mark-files').replaceChildren(...items.map((a,j)=>{
       const report=reviews?.get(a.name);
       const prefix=report&&(report.missed.length || report.predictions.length>report.correct)?'! ':M.ready(a)?'✓ ':'';
-      return option(String(j),prefix+(j+1)+' · '+a.name);
+      return option(String(j),(comparison?.diffs.has(a.name)?'Δ ':'')+prefix+(j+1)+' · '+a.name);
     }));
     $('mark-files').value=String(index);
     $('mark-files').disabled=busy||!has;
@@ -193,7 +240,7 @@
     $('mark-next').disabled=busy||index+1>=items.length;
     $('mark-add').disabled=busy||locked;
     $('mark-import').disabled=busy||locked||!has;
-    $('mark-export').disabled=busy||!ready;
+    $('mark-export').disabled=busy||!ready||!!comparison?.demo;
     $('mark-results').disabled=busy||!has||ready!==items.length;
     $('mark-results').replaceChildren(icon(locked?'close':'compare'),locked?'Закрыть отчёт':'Сверить с JSON');
     $('mark-reset').disabled=busy||!has;
@@ -308,18 +355,37 @@
       'Для кадров из CSV будут заменены текущие отметки вместе с историей изменений.','Загрузить',apply);
     else apply();
   }
-  async function loadReport(file) {
-    if(!file || busy) return;
+  async function loadReports(files,demo=false) {
+    if(!files.length || busy || reviews || (demo && items.length))return;
+    let open=false;
     try {
-      if(file.size>4*1024*1024) throw new Error('Отчёт слишком большой.');
+      if(files.length>2)throw new Error('Откройте один отчёт либо два для сравнения.');
+      if(files.some(f=>f.size>4*1024*1024))throw new Error('Отчёт слишком большой.');
       busy=true;warn('');refresh();
-      reviews=await M.review(await file.text(),items);totals();
-      notify('Отчёт проверен. Разметка заблокирована на время просмотра.');
+      let sample=items;
+      if(demo) {
+        const entries=[];
+        for(const [name,png] of Object.entries(T.blackLesson.files)) {
+          const bytes=Uint8Array.from(atob(png),c=>c.charCodeAt(0));
+          const file=new File([bytes],name,{type:'image/png'});
+          const {w,h}=await M.imageFile(file);
+          entries.push({name,file,w,h,points:[],none:false,history:[]});
+        }
+        sample=M.parseCSV(T.blackLesson.labels,entries);
+      }
+      const [first,second]=files;
+      const left=await M.review(await first.text(),sample);
+      const match=second?M.pair(left,await M.review(await second.text(),sample)):null;
+      if(match)match.demo=demo;
+      items=sample;comparison=match;reviews=match?.b||left;totals();
+      if(demo)open=true;
+      else notify('Проверка завершена. Разметка заблокирована на время просмотра.');
     } catch(err) {warn(err instanceof SyntaxError?'Файл не читается как JSON.':err.message);}
     finally {busy=false;refresh();draw();}
+    if(open)await selectFile(Math.max(0,items.findIndex(i=>comparison.diffs.has(i.name))));
   }
   function clear() {
-    version++;bitmap?.close();bitmap=null;index=0;items=[];reviews=null;drag=null;
+    version++;bitmap?.close();bitmap=null;index=0;items=[];reviews=null;comparison=null;drag=null;
     changeFlag(false);warn('');totals();refresh();
     const c=$('mark-canvas');c.width=c.height=1;
   }
@@ -369,12 +435,12 @@
       e('pre',{class:'example-cmd'},'.venv/bin/python -B tools/vision/field_eval.py снимки/labels.csv --out снимки/оценка.json'),
       e('p',null,'5. В той же вкладке нажмите «Сверить с JSON». Отчёт должен относиться ко всем открытым кадрам. Проверьте отдельно лишние цели и пропуски, включая фон без мячей.'),
       e('p',null,'Для BB9.5 выберите чёрный мяч и отдельный набор. Если в нём только пустые кадры, добавьте --black. Для кадров одной съёмки с именами floor_001.png, floor_002.png добавьте --ordered. Разрыв нумерации сбрасывает историю.'),
-      e('p',null,'Для сравнения с экспериментальным BB9.6C-LAB повторите запуск на тех же снимках с --black-trial и новым именем JSON. Уберите --black. Сравните пропуски и ложные цели. Расчёт проходит на компьютере.'),
+      e('p',null,'Для сравнения с экспериментальным BB9.6D-LAB повторите запуск на тех же снимках с --black-trial и новым именем JSON. Уберите --black. Нажмите «Сверить с JSON» и выберите оба отчёта одновременно. Кнопки с версиями меняют пунктир на снимке. Значок Δ отмечает расхождение.'),
       note('Вне полей ввода нажимайте 1, 2, 3 для сезонных цветов, 4 для чёрного, Z для отмены. Стрелки меняют кадр. Страница не сохраняет снимки после закрытия.'));
   }
   T.modules.labels={init(){
     const files=input('mark-input','.png,.jpg,.jpeg,image/png,image/jpeg',addFiles,true);
-    const labels=input('mark-csv','.csv,text/csv',importMarks),report=input('mark-json','.json,application/json',loadReport);
+    const labels=input('mark-csv','.csv,text/csv',importMarks),report=input('mark-json','.json,application/json',loadReports,true);
     const series=e('label',null,'Серия',e('input',{id:'mark-series',type:'text',maxlength:48,value:'field01',autocomplete:'off'}));
     const split=e('select',{id:'mark-split'});fill(split,M.splits);
     const apply=button('mark-all','На все кадры',()=>{
@@ -389,7 +455,10 @@
       onlostpointercapture:()=>{if(drag) cancel();}});
     const canvas=group('mark-box',e('div',{id:'mark-placeholder'},icon('image'),
       e('strong',null,'Откройте кадры с камеры'),e('span',null,'PNG или JPEG без подписей и контуров'),
-      btn('Выбрать снимки',()=>files.click(),'btn primary','folder')),
+      btn('Выбрать снимки',()=>files.click(),'btn primary','folder'),
+      button('mark-lesson','Сравнить детекторы на примере',()=>{
+        loadReports(T.blackLesson.reports.map(r=>new Blob([JSON.stringify(r)])),true);
+      },'link','compare')),
       e('div',{id:'mark-stage',hidden:true},cv));
     const arrow=(id,title,glyph,move)=>e('button',{id,title,'aria-label':title,class:'icon outline',onclick:()=>selectFile(index+move)},icon(glyph));
     const nav=group('frame-nav',arrow('mark-prev','Предыдущий снимок','prev',-1),
@@ -403,7 +472,8 @@
         button('mark-import','Открыть CSV',()=>labels.click(),'btn outline','folder'),
         button('mark-export','Сохранить CSV',exportMarks,'btn outline','save'),
         button('mark-results','Сверить с JSON',()=>{
-          if(reviews) {reviews=null;totals();warn('');refresh();draw();} else report.click();
+          if(comparison?.demo)clear();
+          else if(reviews) {comparison=null;reviews=null;totals();warn('');refresh();draw();} else report.click();
         },'btn outline','compare'),
         button('mark-reset','Новый набор',()=>confirm('Начать новый набор?','Закроются открытые снимки и разметка в текущей вкладке. Несохранённые отметки пропадут. Сами файлы останутся на диске.','Начать заново',clear),'btn outline'),
         btn('Как разметить',guide,'link','help')),

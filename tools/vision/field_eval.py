@@ -128,7 +128,7 @@ def score(path,ordered=False,black=False,trial=False):
         from check_black_9 import load
         with tempfile.TemporaryDirectory(prefix='Temirobot BB96 ') as tmp:
             script=Path(tmp).resolve()/'trial.py'
-            script.write_text(make('indoor'),encoding='utf-8',newline='\n')
+            script.write_text(make('mixed'),encoding='utf-8',newline='\n')
             return _score(path,ordered,True,load('bb96_field',script))
     return _score(path,ordered,black,None)
 
@@ -141,7 +141,7 @@ def _score(path,ordered,black,candidate):
     if black and kinds-{BLACK}:
         raise ValueError('Чёрные мячи и сезонные метки разделите на два набора')
     script=candidate or (black_detector if black else detector)
-    model='BB9.6C-LAB' if candidate else 'BB9.5' if black else 'BB26.3'
+    model='BB9.6D-LAB' if candidate else 'BB9.5' if black else 'BB26.3'
     history=('_previous','_older') if candidate else ('_previous',)
 
     def reset():
@@ -240,7 +240,8 @@ def _score(path,ordered,black,candidate):
         if s['tp']+s['fp']+s['fn']==0:
             s['f1']=None
         return s
-    return dict(format='Temirobot field-eval 1',source=hashlib.sha256(Path(script.__file__).read_bytes()).hexdigest(),
+    source=Path(script.__file__).read_bytes().replace(b'\r\n',b'\n')
+    return dict(format='Temirobot field-eval 1',source=hashlib.sha256(source).hexdigest(),
         mode='ordered' if ordered else 'stills',model=model,
         results={k:dict(total=compact(s),flags=limits[k],colors={name:compact(value) for name,value in colors[k].items()})
                  for k,s in totals.items()},
@@ -281,7 +282,7 @@ def main():
     p.add_argument('--ordered',action='store_true',help='Кадры одной серии пронумерованы подряд, например floor_001.png')
     mode=p.add_mutually_exclusive_group()
     mode.add_argument('--black',action='store_true',help='BB9.5 для набора без мячей. При метке BLACK выбирается автоматически.')
-    mode.add_argument('--black-trial',action='store_true',help='BB9.6C-LAB для локального сравнения с BB9.5 на тех же кадрах.')
+    mode.add_argument('--black-trial',action='store_true',help='BB9.6D-LAB для локального сравнения с BB9.5 на тех же кадрах.')
     args=p.parse_args()
     if args.self_test:
         self_test()
