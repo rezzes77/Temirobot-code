@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: file:; object-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>План занятия · Temirobot NEXT</title>
+<style>@@style@@</style>
+</head>
+<body>
+<a class="skip" href="#body">К открытому разделу</a>
+<div class="shell">
+<aside id="menu">
+<a class="brand" href="#start" aria-label="Temirobot NEXT, план занятия">
+<svg viewBox="0 0 42 42" aria-hidden="true" fill="none" stroke-width="4.6" stroke="currentColor" stroke-linejoin="round">
+<path d="M19 5h15l5 8v13l-8 10H14L4 26V13l5-8h5M10 14h22M21 14v16"/></svg>
+<span>Temirobot <b>NEXT</b></span></a>
+<label class="search"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg>
+<input type="search" autocomplete="off" maxlength="76" id="query" aria-label="Поиск по справочнику" placeholder="Найти в справочнике"><kbd>/</kbd></label>
+<div class="matches" id="matches" role="status" aria-live="polite" hidden></div>
+<nav aria-label="Руководства">@@navigation@@</nav>
+</aside>
+<div class="paper">
+<header><button id="toggle" aria-expanded="false" aria-controls="menu">Разделы</button><span class="code">FTC BIOBUZZ <i>/</i> 2026–2027</span>
+<div class="tools"><button id="match" hidden>Следующее совпадение</button><button id="print">Печать</button></div></header>
+<main id="body" tabindex="-1">
+<noscript>Включите JavaScript для навигации по локальному справочнику. Руководства также есть в папке docs внутри ZIP.</noscript>
+<article id="start" data-label="План занятия" data-part="На тренировке">
+<section class="hero">
+<div><div class="context">Книга команды <span>/</span> @@version@@</div>
+<h1>План тренировки</h1>
+<p class="intro">Сначала репетиция на ноутбуке. Затем вместе с наставником сверьте подключения и проверьте остановку каждого механизма.</p>
+<div class="actions"><a class="primary" href="sim/index.html#match" target="_blank" rel="noopener">Открыть тренажёр ↗</a>
+<a class="button" href="#mentor">Лист наставника</a></div></div>
+<svg id="drawing" viewBox="0 0 244 220" role="img" aria-label="Условный вид шасси сверху и сектор обзора камеры">
+<defs><pattern id="grid" width="19" height="19" patternUnits="userSpaceOnUse"><path d="M0 0H19V19" fill="none" stroke="#dee5df"/></pattern></defs>
+<rect width="244" height="220" fill="url(#grid)"/>
+<g transform="rotate(-25 122 130)" fill="none" stroke="#126456" stroke-width="1.7" stroke-linejoin="round">
+<path d="M119 99 65 12Q119-8 173 12L119 99" fill="#cee6d8" fill-opacity=".57" stroke-dasharray="5 4"/>
+<circle cx="117" cy="41" r="14" fill="#f1be4e" stroke="#8f6424"/>
+<path d="M106 39q10-7 24 1M116 28q8 11 2 26" stroke="#986a25" stroke-width="1.35"/>
+<rect x="61" y="87" width="116" height="108" rx="8" fill="#fffefa" stroke-width="2.3"/>
+<path d="M72 188v-90h94v90zM72 118h94M72 165h94M99 118v47M140 118v47"/>
+<g fill="#163f39" stroke="#163f39">
+<rect x="47" y="92" width="21" height="41" rx="4"/><rect x="170" y="92" width="21" height="41" rx="4"/>
+<rect x="47" y="150" width="21" height="41" rx="4"/><rect x="170" y="150" width="21" height="41" rx="4"/></g>
+<path d="m52 100 10 6m-10 3 10 6m-10 3 10 6m113-18 10-6m-10 15 10-6m-10 15 10-6M52 164l10-6m-10 15 10-6m-10 15 10-6m113-18 10 6m-10 3 10 6m-10 3 10 6" stroke="#97b1a6"/>
+<rect x="101" y="82" width="36" height="24" rx="4" fill="#126456"/>
+<rect x="109" y="79" width="20" height="5" fill="#f2c14e"/>
+<path d="M76 102h15m55 0h16M86 174h65" stroke-width="3"/>
+<circle cx="119" cy="141" r="14" fill="#e4eee8"/>
+<path d="M119 147v-13m-5 5 5-5 5 5" stroke-width="2.2"/></g>
+</svg>
+</section>
+<section class="period"><h2>Время матча</h2>
+<div class="legend"><span>Auto <strong>30 с</strong></span><span>Переход <strong>8 с</strong></span><span>TeleOp <strong>120 с</strong></span></div>
+<div class="times" aria-hidden="true"><i></i><i></i><i></i></div>
+<p class="small">Время поля имеет приоритет. В реальном приложении периоды запускаются отдельно. Между ними движение запрещено.</p></section>
+<section class="routes">
+<h2>Что проверить по порядку</h2>
+<a href="#drivers"><b>01</b><div><strong>Распределите роли</strong><small>Первый водитель управляет шасси, второй отвечает за игровые механизмы. Прорепетируйте отмену с обоих пультов.</small></div><span>→</span></a>
+<a href="#wiring"><b>02</b><div><strong>Сверьте оборудование</strong><small>Начните с имён устройств и XML. На Driver Station используйте Inspect и DuoCheck без команд на приводы.</small></div><span>→</span></a>
+<a href="#limelight_next"><b>03</b><div><strong>Разберите изображение камеры</strong><small>Маркировка POLLEN и NECTAR, AprilTag и проверка углов без движения. Для чёрных мячей предусмотрен отдельный опыт.</small></div><span>→</span></a>
+<a href="#mentor"><b>04</b><div><strong>Запишите результат с наставником</strong><small>Проверьте условия допуска. Отмечайте пройденные пункты и сохраните лист во время занятия.</small></div><span>→</span></a>
+</section>
+<p class="warning"><strong>Физический допуск не подтверждён.</strong> Группа Practice может включить моторы. Подачу и бросок проверяет наставник на подготовленной площадке. Штатный Match остаётся пассивным, Auto удерживает HOLD. <a href="#limitations">Условия допуска</a>.</p>
+<h2>Что открыть на месте</h2>
+<dl class="files">
+<div><dt><a href="docs/T5_FIELD_RU.pdf">Карточки на тренировку</a></dt><dd>Четыре страницы A4 для водителей и наставника.</dd></div>
+<div><dt><a href="#live">Дуэт за ноутбуком</a></dt><dd>Для живого управления откройте Start.command на Mac или Start.cmd в Windows рядом с JAR. Для просмотра готовых повторов хватит браузера.</dd></div>
+<div><dt><a href="#black_lab">Чёрные мячи на синем поле</a></dt><dd><a target="_blank" rel="noopener" href="sim/index.html#labels">Сравнение на примере ↗</a> показывает две удачи и две ошибки экспериментального фильтра.</dd></div>
+<div><dt><a href="#programmer">Приложение робота</a></dt><dd><a download href="Temirobot-NEXT-debug.apk">Debug APK</a> · <a download href="@@archive@@">Исходники ZIP</a>. В Android Studio откройте каталог android после распаковки. Установку согласуйте с наставником.</dd></div>
+<div><dt><a href="#test_report">Результаты испытаний</a></dt><dd><a href="qa/verification.txt">Итог проверки сборки</a> · <a href="SHA256SUMS">Контрольные суммы</a> · <a href="#rules_compliance">Правила</a></dd></div>
+</dl>
+<footer>Temirobot NEXT · тренировочная версия · @@version@@</footer></article>
+@@chapters@@
+</main>
+</div>
+</div>
+<dialog id="source"><h2>Файл в архиве исходников</h2>
+<p>Распакуйте ZIP. Найдите этот путь внутри проекта.</p>
+<pre id="location"></pre>
+<div class="actions"><a class="primary" href="@@archive@@" download>Получить ZIP</a><button id="close">Закрыть</button></div></dialog>
+<script>@@script@@</script></body></html>

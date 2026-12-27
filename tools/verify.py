@@ -200,6 +200,7 @@ def sdk(out,experiment=None):
 def python_tests():
     run(sys.executable,"-B","tools/test_inspect_apk.py")
     run(sys.executable,"-B","tools/test_release.py")
+    run(sys.executable,"-B","tools/kit/test_kit.py","-q")
     run(sys.executable,"-B","tools/navigation_plot.py","--check")
     run(sys.executable,"-B","tools/season/test_season.py","-q")
     run(sys.executable,"-B","tools/season/render.py","--check")

@@ -1,0 +1,15 @@
+<section id="checks" aria-label="Проверки на тренировке">
+<div id="paper-notes" hidden></div>
+<div class="entry">
+<label>Дата <input id="day" type="date"></label>
+<label>Робот и конфигурация <input id="rig" maxlength="60" type="text" placeholder="Номер и версия"></label>
+</div>
+<label>Наблюдения и причины остановки
+<textarea id="notes" rows="2" maxlength="3000" placeholder="Условия, что проверили, что осталось проверить"></textarea></label>
+<div class="actions">
+<strong id="progress" role="status" aria-live="polite"></strong>
+<button id="save" class="primary">Сохранить лист TXT</button>
+<button id="reset">Очистить отметки</button>
+</div>
+<p class="small">Записи хранятся в открытой вкладке. Сохраните их перед закрытием. Отметка фиксирует проверку и сама по себе не даёт разрешение на движение.</p>
+</section>
