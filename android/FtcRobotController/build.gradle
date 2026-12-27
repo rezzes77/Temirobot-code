@@ -5,13 +5,26 @@ import java.text.SimpleDateFormat
 //
 apply plugin: 'com.android.library'
 
+// A pair of builds of the same training release may share its actual start time.
+// Studio and regular Gradle invocations still use FIRST's local build clock.
+def releaseEpoch = providers.gradleProperty('temirobotReleaseEpoch').orNull
+def buildInstant = new Date()
+def buildClock = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSZ", Locale.ROOT)
+if (releaseEpoch != null) {
+    if (!(releaseEpoch ==~ /[1-9][0-9]{9}/) || releaseEpoch.toLong() * 1000L > buildInstant.time) {
+        throw new GradleException('temirobotReleaseEpoch must be an elapsed Unix timestamp in seconds')
+    }
+    buildInstant = new Date(releaseEpoch.toLong() * 1000L)
+    buildClock.setTimeZone(TimeZone.getTimeZone('UTC'))
+}
+
 android {
 
     defaultConfig {
         minSdkVersion 24
         //noinspection ExpiredTargetSdkVersion
         targetSdkVersion 28
-        buildConfigField "String", "APP_BUILD_TIME", '"' + (new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSZ", Locale.ROOT).format(new Date())) + '"'
+        buildConfigField "String", "APP_BUILD_TIME", '"' + buildClock.format(buildInstant) + '"'
     }
 
     buildFeatures {

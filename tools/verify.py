@@ -194,6 +194,7 @@ def sdk(out,experiment=None):
 
 def python_tests():
     run(sys.executable,"-B","tools/test_inspect_apk.py")
+    run(sys.executable,"-B","tools/test_release.py")
     run(sys.executable,"-B","tools/navigation_plot.py","--check")
     run(sys.executable,"-B","tools/season/test_season.py","-q")
     run(sys.executable,"-B","tools/season/render.py","--check")
@@ -258,6 +259,11 @@ def vision(out):
 
 def gradle(*tasks):
     args=["./gradlew","--no-daemon","--max-workers=2","--console=plain"]
+    if "TEMIROBOT_RELEASE_EPOCH" in os.environ:
+        epoch=os.environ["TEMIROBOT_RELEASE_EPOCH"]
+        if not (len(epoch)==10 and epoch.isascii() and epoch.isdigit() and epoch[0]!="0" and int(epoch)<=time.time()):
+            raise ValueError("TEMIROBOT_RELEASE_EPOCH должен содержать время начала выпуска в секундах Unix")
+        args.append("-PtemirobotReleaseEpoch="+epoch)
     if os.environ.get("TEMIROBOT_OFFLINE")=="1":
         args.append("--offline")
     run(*args,*tasks,cwd=ROOT/"android")
@@ -319,6 +325,10 @@ def main():
     else: selected=[args.target]
     logs=WORK/"logs"
     logs.mkdir(parents=True,exist_ok=True)
+    identity=None
+    if args.target=="all":
+        from check_release import stamp
+        identity=f"all_run={time.time_ns()} inputs={stamp(ROOT)}"
     print("Logs",logs,flush=True)
     result=0
     with tempfile.TemporaryDirectory(prefix="compile ",dir=WORK) as work:
@@ -346,6 +356,8 @@ def main():
             rc=0
             with path.open("w",encoding="utf-8",buffering=1) as stream, redirect_stdout(stream),redirect_stderr(stream):
                 print("stage",name,platform.system(),platform.machine(),sys.version.split()[0])
+                if identity:
+                    print(identity)
                 try:
                     if name not in ("prepare","prepare-android","python","pack","layout"):
                         if not (shutil.which("java") and shutil.which("javac")):
@@ -382,6 +394,7 @@ def main():
                             "Lifecycle PASS","Lifecycle CSV PASS","Model comparison PASS","Duo lessons PASS",
                             "Stroke PASS","Stroke CSV PASS","Endurance ","LoopCost comparison PASS",
                             "Duo offline lessons PASS","Board input contracts PASS","Simulator JAR PASS","Paired smoke PASS",
+                            "Release reader PASS","APK reader PASS","APK PASS","APK SHA256",
                             "PASS BIOBUZZ","RulesTest","SeasonOracle PASS","Black9 PASS","Ran ","SOURCE ZIP")):
                         print(" ",row)
     return result

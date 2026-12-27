@@ -76,6 +76,39 @@ python3.11 -B tools/inspect_apk.py "/путь/к/комплекту/TeamCode-deb
 
 Инструменты находятся по `android/local.properties`, переменным Android SDK или стандартному расположению SDK. Можно передать `--build-tools` с путём к каталогу версии. Скрипт не вызывает ADB. Это статическая проверка. На роботе проверьте успешную загрузку классов и фактический список, в том числе возможные программы из OnBot Java и Blocks.
 
+### Повторить выпуск побайтно
+
+При обычной сборке в Android Studio или запуске без параметров модуль FIRST записывает местное время сборки в `APP_BUILD_TIME`. Поэтому два исправных APK из одного кода могут иметь разные SHA-256. Для проверки одной версии в двух независимых каталогах можно передать обеим сборкам общее время начала подготовки комплекта. Это единственное изменение в логике времени сборки FIRST. Время матча измеряется отдельными монотонными часами.
+
+1. На Mac откройте исходную папку. Подготовьте зависимости. Соберите ZIP из чистой ревизии через `./tools/verify.sh pack`. Подставьте абсолютный путь к этому архиву в `archive` ниже. Укажите новую папку для распаковки в `copy`. Предполагается, что JDK 21, Python 3.11, Node 18+, Android SDK и Gradle уже доступны в обеих папках. Без Node часть обычных проверок опциональна, для строгой сверки нужен полный комплект.
+2. Для обеих копий используйте один SDK через `ANDROID_HOME`. В исходном каталоге может быть свой `android/local.properties`. Убедитесь, что он указывает на тот же SDK. Для автономного режима должны быть доступны пакеты из `prepare` и кэш Gradle. Shell ниже копирует только штатную публичную отладочную подпись FIRST из подтверждённого исходного каталога. Ключи команды не нужны.
+
+```sh
+(
+  set -eu
+  archive="/путь/к/архиву.zip"
+  copy="/путь/к/новой папке"
+  origin="$PWD"
+  python3.11 -B tools/package_source.py --check "$archive"
+  mkdir "$copy"
+  unzip -q "$archive" -d "$copy"
+  mkdir -p "$copy/android/libs"
+  cp -n android/libs/ftc.debug.keystore "$copy/android/libs/"
+  export TEMIROBOT_OFFLINE=1 TEMIROBOT_CACHE="$origin/.verify/deps"
+  export TEMIROBOT_RELEASE_EPOCH="$(date -u +%s)"
+  ./tools/verify.sh all
+  cd "$copy"
+  ./tools/verify.sh prepare
+  ./tools/verify.sh all
+  python3.11 -B tools/check_release.py "$archive" --against "$origin" --report release.json
+)
+```
+
+3. Сохраните отчёт. Для сверки с уже выпущенным комплектом используйте его поле `runs[0].release_epoch` вместо нового времени. В Gradle время передаётся через свойство `-PtemirobotReleaseEpoch` в секундах Unix. Поле информации о приложении при таком выпуске содержит момент начала выпуска в UTC. Неверный формат или время из будущего прерывают сборку. Не устанавливайте переменную постоянно.
+4. [Проверяющая программа](../tools/check_release.py) сравнивает каждый файл ZIP с обеими папками, заголовки и результаты всех 14 этапов, входные данные, APK, JAR и его ресурсы, отчёты JUnit и Android lint. Блокируются пропуски и смешанные запуски. Отдельная команда `verify.sh` с тем же именем этапа перезапишет его журнал. Тогда запустите `all` заново. Проверка с одним каталогом работает без `--against`. Она не доказывает воспроизводимость двух сборок.
+
+Скрипт сверяет вычисленные хеши файлов и записи локальных тестов. Доверенность источника и физическую работу на реальном устройстве проверяют отдельно. Одинаковое окружение существенно. Другая версия инструментов может изменить содержимое APK или JAR.
+
 ## Пять маршрутов по коду
 
 1. **Стик и колёса.** Откройте [RobotMode.read](../android/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmode/RobotMode.java) → [Pads](../android/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/hardware/Pads.java) → [Controller](../android/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/core/Controller.java) → [TeleOpManager](../android/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/core/TeleOpManager.java) → [PracticeControl](../android/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/core/PracticeControl.java) → [Drive.manual](../android/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/drive/Drive.java). Сравните шаг с [DuoTest](../tests/core/DuoTest.java) и виртуальным уроком. Положительное число в журнале — команда SDK. К ней применяется направление мотора.
