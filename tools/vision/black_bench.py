@@ -21,6 +21,8 @@ from far_ball_scenes import scenes as distant
 
 RESULT=trial.ROOT/"data/vision/black_trial.json"
 FRESH=trial.ROOT/"data/vision/black_fresh.json"
+INDOOR=trial.ROOT/"data/vision/black_indoor.json"
+INDOOR_MODES=("base","trial","light","indoor")
 MODES=("base","wide","motion","contrast","lab")
 REPEATS={"tune":2,"check":4}
 
@@ -74,7 +76,7 @@ def examples(candidate):
                 raise ValueError("history leaked at "+str(w))
         if candidate.runPipeline(cv2.resize(target,(w+4,h+3)),[])[2][2]:
             raise ValueError("history leaked across resize")
-    print("BB9.6-LAB regression PASS warmup, fast pan, two balls, flat screw, dropout, resize")
+    print(candidate.__doc__.split(" - ")[0],"regression PASS warmup, fast pan, two balls, flat screw, dropout, resize")
     return counts
 
 
@@ -156,6 +158,10 @@ def study(scripts,part,candidate="lab",cases=None):
                     for group in ("step"+str(case.step),"primaryDiameter"+str(case.diameter),
                                   "blur"+str(case.blur),case.scenario):
                         per_group[group][name].add(found,truth,first=i==0)
+                    if part=="indoor":
+                        per_group["light"+str(case.light)][name].add(found,truth,first=i==0)
+                        if case.scenario in ("negative","mixed"):
+                            per_group["with-"+case.clutter][name].add(found,truth,first=i==0)
             changes["gained"]+=len(detected[candidate]-detected["base"])
             changes["lost"]+=len(detected["base"]-detected[candidate])
         pairs.append([per_clip[key] for key in ("baseTP","baseFP",candidate+"TP",candidate+"FP","truth")])
@@ -185,26 +191,31 @@ def accuracy(data):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("stage",choices=["smoke","tune","full","repeat","fresh","fresh-repeat"])
+    p.add_argument("stage",choices=["smoke","tune","full","repeat","fresh","fresh-repeat","indoor","indoor-repeat"])
     p.add_argument("--write",type=Path,help="new benchmark report path")
     args=p.parse_args()
-    if args.write and args.stage not in ("full","fresh"):
-        p.error("only full or fresh writes a new study")
+    if args.write and args.stage not in ("full","fresh","indoor"):
+        p.error("only full, fresh or indoor writes a new study")
     start=time.perf_counter()
     cpu=time.process_time()
     # With GCD on macOS setNumThreads(1) can report every core. Use 0 to disable the parallel backend.
     cv2.setNumThreads(0)
     fresh=args.stage.startswith("fresh")
-    modes=("base","lab","shape","trial") if fresh else MODES
+    indoor=args.stage.startswith("indoor")
+    modes=INDOOR_MODES if indoor else ("base","lab","shape","trial") if fresh else MODES
     with tempfile.TemporaryDirectory(prefix="BB96 ") as tmp:
         scripts=load_scripts(Path(tmp).resolve(),modes)
-        examples(scripts["lab"])
+        examples(scripts["indoor" if indoor else "lab"])
         if args.stage=="smoke":
-            examples(load_scripts(Path(tmp).resolve(),("trial",))["trial"])
+            for script in load_scripts(Path(tmp).resolve(),("trial","indoor")).values():
+                examples(script)
             return
         result={"script_sha256":{k:hashlib.sha256(trial.make(k).encode()).hexdigest() for k in modes},
                 "library":cv2.__version__,"overlays":False,"frame":[640,480]}
-        if fresh:
+        if indoor:
+            from black_indoor import independent
+            result["indoor"]=study(scripts,"indoor","indoor",independent())
+        elif fresh:
             from black_fresh import independent
             examples(scripts["trial"])
             result["fresh"]=study(scripts,"fresh","trial",independent())
@@ -225,8 +236,8 @@ def main():
             with args.write.open("x",encoding="utf-8") as out:
                 json.dump(result,out,indent=2,sort_keys=True,allow_nan=False)
                 out.write("\n")
-        if args.stage in ("repeat","fresh-repeat"):
-            original=json.loads((FRESH if fresh else RESULT).read_text())
+        if args.stage.endswith("repeat"):
+            original=json.loads((INDOOR if indoor else FRESH if fresh else RESULT).read_text())
             if accuracy(result)!=accuracy(original):
                 raise ValueError("the repeat differs from the saved non-timing result")
             print("BB9.6-LAB repeat PASS all non-timing results")
