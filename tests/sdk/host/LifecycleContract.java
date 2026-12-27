@@ -23,6 +23,7 @@ import org.firstinspires.ftc.teamcode.config.Profile.Role;
 import org.firstinspires.ftc.teamcode.core.Diagnostics;
 import org.firstinspires.ftc.teamcode.core.Recorder;
 import org.firstinspires.ftc.teamcode.opmode.*;
+import org.firstinspires.ftc.teamcode.rules.MatchTimer;
 import tests.sdk.HubContract.Bench;
 import tests.sdk.HubContract.Wire;
 
@@ -43,7 +44,7 @@ public final class LifecycleContract {
         Driver.class,MatchAuto.class,PracticeDrive.class,PracticeManual.class,PracticeDuo.class);
     private enum Trial { CANCEL_INIT, IDLE, STOP_DURING_WRITE, LOST_RADIO, LOST_PAD, VETO, FAIL_WRITE,
         MISSING_CAMERA, LATE_INIT, ZERO_FAILED, REHEARSAL, VIEW, TRACE, STOP_CAMERA_FAILURE, CADENCE, WHEELS, WHEEL_LOST,
-        STICK_CENTER, STICK_REVERSE }
+        STICK_CENTER, STICK_REVERSE, PASSIVE_LIMIT }
     static final class Storage extends ContextWrapper {
         final File folder;
         Storage(File folder) { super(null); this.folder=folder; }
@@ -64,7 +65,7 @@ public final class LifecycleContract {
         final StringBuilder screen=new StringBuilder();
         int init,active,powered,zeroMask;
         Role changeAt=Role.FL;
-        long previous,stopAt,zeroAt;
+        long previous,stopAt,zeroAt,startedAt;
         final long[] intervals=new long[2000];
         boolean interrupted;
         String last="",reason="";
@@ -81,7 +82,8 @@ public final class LifecycleContract {
             one.setGamepadId(1); two.setGamepadId(2);
             radio.simulateConnection(true);
             bench=new Bench(true,new Storage(folder.toFile()));
-            if (trial==Trial.VIEW || trial==Trial.TRACE || trial==Trial.STOP_CAMERA_FAILURE) {
+            if (trial==Trial.VIEW || trial==Trial.TRACE || trial==Trial.STOP_CAMERA_FAILURE
+                    || trial==Trial.PASSIVE_LIMIT) {
                 simulatedCamera=new Limelight3A(type==TagCheck.class,trial==Trial.STOP_CAMERA_FAILURE);
                 bench.devices.put("limelight",simulatedCamera);
             } else simulatedCamera=null;
@@ -194,6 +196,7 @@ public final class LifecycleContract {
             }
             meter.sample("INIT");
             meter.begin();
+            startedAt=System.nanoTime();
             LifecycleFlags.start(mode);
             if (trial==Trial.LATE_INIT) {
                 // INIT telemetry overlaps START by longer than the live maximum tick duration.
@@ -202,6 +205,19 @@ public final class LifecycleContract {
             }
         }
         private void during() {
+            if (trial==Trial.PASSIVE_LIMIT) {
+                ++active;
+                check(active<=800 && bench.writes()==0 && !last.contains("Diagnostic stopped"),name+" "+last);
+                // Practice controls must not leak through a diagnostic. No A/X or camera requests.
+                boolean held=active%8<4;
+                one.left_stick_y=held?-1:0;
+                one.right_bumper=two.right_bumper=held;
+                one.right_trigger=two.right_trigger=held?1:0;
+                one.y=two.y=held;
+                one.dpad_right=active%16==3;
+                one.b=two.b=active%16==6;
+                return;
+            }
             check(++active<=(trial==Trial.CADENCE?18:trial==Trial.WHEELS?22:10),"missing stop "+name+" "+last);
             if (trial==Trial.WHEEL_LOST) {
                 check(bench.writes()==0 && last.contains("READ ONLY"),"no write after loss");
@@ -329,7 +345,22 @@ public final class LifecycleContract {
         void execute() throws Exception {
             meter.begin();
             mode.runOpMode();
+            long elapsed=System.nanoTime()-startedAt;
             if (mode.isStarted()) meter.sample("ACTIVE");
+            if (trial==Trial.PASSIVE_LIMIT) {
+                check(diagnostic && init>0 && active>=500 && mode.isStarted() && !mode.isStopRequested(),
+                        name+" incomplete diagnostics "+last);
+                check(elapsed>=(MatchTimer.TELEOP_MS-1000)*1_000_000L
+                        && elapsed<MatchTimer.TELEOP_MS*1_000_000L,"wrong diagnostic lifetime "+name+" "+elapsed);
+                check(bench.writes()==0 && !Files.exists(folder),name+" wrote to a device or file");
+                check(simulatedCamera.starts==0 && simulatedCamera.reads==0,name+" unrequested camera");
+                bench.stopped();
+                radio.simulateConnection(false);
+                executions++;
+                System.out.printf(Locale.US,"Endurance %s elapsed_ms=%.3f ds_updates=%d writes=0 camera_starts=0%n",
+                        name,elapsed/1e6,active);
+                return;
+            }
             check(mode.isStopRequested() && init>0,name+" returned unexpectedly "+last);
             check(bench.wire(Role.GATE).writes.isEmpty(),name+" unsolicited servo");
             bench.stopped();
@@ -403,6 +434,16 @@ public final class LifecycleContract {
 
     public static void main(String[] args) throws Exception {
         Path root=Paths.get(args[0]);
+        if (args.length==2 && "--diagnostic-limits".equals(args[1])) {
+            for (Class<? extends LinearOpMode> type:MENU) {
+                TeleOp annotation=type.getAnnotation(TeleOp.class);
+                if (annotation!=null && annotation.group().equals("Diagnostics"))
+                    new Script(type,Trial.PASSIVE_LIMIT,root).execute();
+            }
+            check(executions==12,"incomplete diagnostic menu");
+            System.out.println("Endurance diagnostics PASS modes="+executions+" no external STOP");
+            return;
+        }
         if (args.length==2 && "--meter".equals(args[1])) {
             for (int n=0;n<3;n++) {
                 Path path=root.resolve("set"+n);

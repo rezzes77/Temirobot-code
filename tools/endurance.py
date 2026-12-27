@@ -1,9 +1,13 @@
-"""Independent checks of both 54-column SDK recordings. Host fixtures only."""
+"""Independent checks of the 54-column SDK recordings. Host fixtures only."""
 from experiments import HEALTH, read_robot, records, require
 
 
-def verify(folder):
-    for mode, phase in [("MatchAuto", "AUTO"), ("PracticeDuo", "TELEOP")]:
+def verify(folder, profiles=False):
+    if profiles:
+        for name in ("PracticeDrive", "PracticeManual"):
+            require(not (folder/name/"temirobot").exists(), name+" unexpected log")
+    cases=[("Driver", "TELEOP")] if profiles else [("MatchAuto", "AUTO"), ("PracticeDuo", "TELEOP")]
+    for mode, phase in cases:
         paths = list((folder/mode/"temirobot").glob("*.csv"))
         require(len(paths)==1, f"missing {mode} recording")
         runs = read_robot(paths)
@@ -17,10 +21,12 @@ def verify(folder):
                     and row["roller_unit"]=="off" and row["pickup_requests"]==row["feed_requests"]=="0",
                     "unrequested mechanism in "+mode)
             require(not row["collected"] and not row["released"], "camera counted an element")
-        if phase=="AUTO":
-            require(rows[0]["reason"]=="HOLD" and all(row["armed"]=="0" for row in rows)
-                    and not final["rc_fault"] and final["ms"]<30_000, "unconfirmed route")
-            print("Endurance CSV AUTO PASS",len(rows),"rows, immediate HOLD")
+        if mode in ("MatchAuto","Driver"):
+            reason="HOLD" if phase=="AUTO" else "DRIVE_PROFILE"
+            require(rows[0]["reason"]==reason and all(row["armed"]=="0" and
+                    all(float(row["cmd_"+k])==0 for k in ("fl","fr","bl","br")) for row in rows)
+                    and not final["rc_fault"] and final["ms"]<1000, "unconfirmed profile")
+            print("Endurance CSV",mode,"PASS",len(rows),"rows, immediate",reason)
             continue
         stats = final["snapshot"]
         # An SDK write at the cutoff may be interrupted by the final clock check itself.

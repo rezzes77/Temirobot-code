@@ -149,11 +149,17 @@ def sdk(out,experiment=None):
     host.mkdir()
     actual=str(out)+os.pathsep+cp
     run(*JAVAC,"-cp",actual,"-d",host,*sorted((ROOT/"tests/sdk/host").glob("*.java")))
-    if experiment=="endurance":
+    if experiment=="endurance-diagnostics":
         run("java","-ea","-Xms16m","-Xmx64m","-XX:ActiveProcessorCount=2","-cp",str(host)+os.pathsep+actual,
-            "tests.sdk.Endurance",host/"endurance",timeout=210)
+            "tests.sdk.LifecycleContract",host/experiment,"--diagnostic-limits",timeout=1530)
+        return
+    if experiment in ("endurance","endurance-teleop"):
+        profiles=experiment=="endurance-teleop"
+        run("java","-ea","-Xms16m","-Xmx64m","-XX:ActiveProcessorCount=2","-cp",str(host)+os.pathsep+actual,
+            "tests.sdk.Endurance",host/experiment,*(["--profiles"] if profiles else []),
+            timeout=420 if profiles else 210)
         from endurance import verify
-        verify(host/"endurance")
+        verify(host/experiment,profiles)
         return
     if experiment=="loopcost":
         import loopcost
@@ -323,7 +329,8 @@ def main():
     android_stages=["projects","tasks","assemble","unit","lint"]
     parser.add_argument("target",nargs="?",default="check",
         choices=stages+android_stages+["check","all","prepare","prepare-android","android","pack",
-                                      "simulate","duration","loopcost","endurance"])
+                                      "simulate","duration","loopcost","endurance","endurance-teleop",
+                                      "endurance-diagnostics"])
     parser.add_argument("options",nargs="*",help="stress [count [seed [new-trace.csv]]] or duration [count [UTC-stop]]")
     args=parser.parse_args()
     if args.options and (args.target not in ("stress","duration") or
@@ -351,6 +358,8 @@ def main():
             "replay":lambda:replay(core), "prepare":prepare, "layout":menu, "jvm":lambda:jvm(core),
             "sdk":lambda:sdk(adapter), "loopcost":lambda:sdk(adapter,"loopcost"), "stress":lambda:stress(core,args.options),
             "endurance":lambda:sdk(adapter,"endurance"),
+            "endurance-teleop":lambda:sdk(adapter,"endurance-teleop"),
+            "endurance-diagnostics":lambda:sdk(adapter,"endurance-diagnostics"),
             "duration":lambda:duration(core,args.options),
             "python":python_tests, "legacy":legacy, "vision":lambda:vision(dest),
             "projects":lambda:gradle("projects"), "tasks":lambda:gradle("tasks","--all","--warning-mode","all"),
@@ -362,6 +371,9 @@ def main():
             path=logs/(name+".log")
             if name=="duration":
                 print("Real time. 158 s per match. Progress in",path,flush=True)
+            if name.startswith("endurance"):
+                minutes={"endurance":3,"endurance-teleop":6,"endurance-diagnostics":24}[name]
+                print(f"Real time, simulated hardware. About {minutes} min. Progress in",path,flush=True)
             begin=time.monotonic()
             rc=0
             with path.open("w",encoding="utf-8",buffering=1) as stream, redirect_stdout(stream),redirect_stderr(stream):

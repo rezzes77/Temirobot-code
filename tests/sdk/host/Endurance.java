@@ -12,9 +12,11 @@ import java.util.Arrays;
 import java.util.Locale;
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.robotcore.internal.network.NetworkConnectionHandler;
-import org.firstinspires.ftc.teamcode.config.Profile.Role;
+import org.firstinspires.ftc.teamcode.opmode.Driver;
 import org.firstinspires.ftc.teamcode.opmode.MatchAuto;
+import org.firstinspires.ftc.teamcode.opmode.PracticeDrive;
 import org.firstinspires.ftc.teamcode.opmode.PracticeDuo;
+import org.firstinspires.ftc.teamcode.opmode.PracticeManual;
 import org.firstinspires.ftc.teamcode.rules.MatchTimer;
 import tests.sdk.HubContract.Bench;
 import tests.sdk.HubContract.Wire;
@@ -26,18 +28,22 @@ public final class Endurance implements InvocationHandler {
     private final Limelight3A camera=new Limelight3A(false,false);
     private final StringBuilder screen=new StringBuilder();
     private final LoopMeter meter;
-    private final boolean duo;
+    private final boolean duo,manual,auto,passive;
     private final LinearOpMode mode;
     private int init,active,errorsShown,recovered;
     private final int[] writes=new int[7],powered=new int[4];
-    private long startNs,earliestStart,lastMotion,firstZero;
+    private long startNs,earliestStart,lastMotion,firstZero,allZero;
+    private int stoppedMask;
     private long full;
     private boolean ready;
     private static final int[] FAULT_MS={15000,50000,90000};
 
-    private Endurance(boolean duo,Path root) {
-        this.duo=duo;
-        mode=duo?new PracticeDuo():new MatchAuto();
+    private Endurance(LinearOpMode mode,Path root) {
+        this.mode=mode;
+        duo=mode instanceof PracticeDuo;
+        manual=mode instanceof PracticeManual;
+        auto=mode instanceof MatchAuto;
+        passive=auto || mode instanceof Driver;
         String name=mode.getClass().getSimpleName();
         meter=new LoopMeter(name+"/ENDURANCE");
         bench=new Bench(true,new LifecycleContract.Storage(root.resolve(name).toFile()));
@@ -59,19 +65,23 @@ public final class Endurance implements InvocationHandler {
     }
 
     private void power(Wire w) {
-        require(duo && startNs>0 && mode.isStarted() && !mode.isStopRequested(),"outside TeleOp");
+        require(!passive && startNs>0 && mode.isStarted() && !mode.isStopRequested(),"outside TeleOp");
         int i=w.role.ordinal();
-        require(i<writes.length,"wrong motor");
+        require(i<(duo || manual?writes.length:4),"wrong motor");
         ++writes[i];
         // Keep the mock's history bounded. The seven independent write counters never reset.
         if (w.writes.size()>=128) w.writes.clear();
         long now=System.nanoTime()-startNs;
         if (w.command==0) {
-            if (w.role.wheel() && lastMotion!=0 && firstZero==0) firstZero=now;
+            if (w.role.wheel() && lastMotion!=0) {
+                if (firstZero==0) firstZero=now;
+                stoppedMask|=1<<i;
+                if (stoppedMask==15 && allZero==0) allZero=now;
+            }
             return;
         }
         require(ready && firstZero==0 && w.role.wheel(),"camera drove or motion resumed");
-        require(driver.right_bumper && driver.left_stick_y==-1 && Math.abs(w.command)<=1,"deadman");
+        require(driver.right_bumper!=manual && driver.left_stick_y==-1 && Math.abs(w.command)<=1,"input");
         require((i%2==0?w.command:-w.command)>0,"wheel sign");
         require(now<MatchTimer.TELEOP_MS*1_000_000L,"late wheel");
         lastMotion=now;
@@ -90,7 +100,9 @@ public final class Endurance implements InvocationHandler {
             }
             require(text.contains("LOCKED") && camera.starts==1,text);
             if (System.nanoTime()<earliestStart) return;
-        } else require(text.contains("HOLD"),text);
+        } else if (auto) require(text.contains("HOLD"),text);
+        else if (passive) require(text.contains("DRIVE_PROFILE"),text);
+        else require(text.contains("BY NAME"),text);
         startNs=System.nanoTime();
         LifecycleFlags.start(mode);
         meter.begin();
@@ -98,12 +110,24 @@ public final class Endurance implements InvocationHandler {
 
     private void during(String text) {
         long ms=(System.nanoTime()-startNs)/1_000_000;
-        if (!duo) {
-            require(text.contains("HOLD") && bench.writes()==0,text);
-            ++active;
+        ++active;
+        if (passive) {
+            require(text.contains(auto?"HOLD":"DRIVE_PROFILE") && bench.writes()==0,text);
+            // A blocked match profile must remain passive with a live stick too.
+            if (!auto && active==2) driver.left_stick_y=-1;
             return;
         }
-        ++active;
+        if (manual) {
+            if (active==1) driver.a=true;
+            if (active==2) driver.a=false;
+            if (active==3) { driver.left_stick_y=-1; ready=true; }
+            return;
+        }
+        if (!duo) {
+            if (active==1) driver.right_bumper=true;
+            if (active==2) { driver.left_stick_y=-1; ready=true; }
+            return;
+        }
         if (active==1) {
             require(text.contains("BOTH_PRESS_A"),text);
             driver.a=operator.a=true;
@@ -152,21 +176,23 @@ public final class Endurance implements InvocationHandler {
         long end=System.nanoTime();
         meter.sample("ACTIVE");
         long elapsed=end-startNs;
-        long period=duo?MatchTimer.TELEOP_MS:MatchTimer.AUTO_MS;
+        long period=auto?MatchTimer.AUTO_MS:MatchTimer.TELEOP_MS;
         require(active>0 && startNs>=earliestStart && !mode.isStopRequested(),"unexpected external STOP");
         bench.stopped();
-        System.out.printf(Locale.US,"Endurance %s elapsed_ms=%.3f ds_updates=%d writes=%s active=%s full=%d last_power_ms=%.3f first_zero_ms=%.3f%n",
-                duo?"TELEOP":"AUTO",elapsed/1e6,active,Arrays.toString(writes),Arrays.toString(powered),
-                full,lastMotion/1e6,firstZero/1e6);
+        System.out.printf(Locale.US,"Endurance %s elapsed_ms=%.3f ds_updates=%d writes=%s active=%s full=%d last_power_ms=%.3f first_zero_ms=%.3f all_wheels_zero_ms=%.3f%n",
+                mode.getClass().getSimpleName(),elapsed/1e6,active,Arrays.toString(writes),Arrays.toString(powered),
+                full,lastMotion/1e6,firstZero/1e6,allZero/1e6);
         // Check the SDK return separately from zero writes. No rounding grace after the deadline.
         require(elapsed/1e6>=period-500 && elapsed/1e6<period,"unexpected elapsed time");
-        if (duo) {
-            require(camera.starts==1 && camera.stops==1 && errorsShown==7 && recovered==7,"camera recovery");
-            require(lastMotion/1e6>119300 && firstZero>=lastMotion && firstZero/1e6<120000,"cutoff");
+        if (duo) require(camera.starts==1 && camera.stops==1 && errorsShown==7 && recovered==7,"camera recovery");
+        else require(camera.starts==0,"unrequested camera");
+        if (!passive) {
+            require(lastMotion/1e6>119300 && firstZero>=lastMotion && allZero>=firstZero
+                    && allZero/1e6<120000 && stoppedMask==15,"cutoff");
             require(full>0,"top command missing");
             for (int n:powered) require(n>0,"unpowered wheel");
-            for (int n:writes) require(n>0,"no zero verification");
-        } else require(bench.writes()==0 && camera.starts==0,"auto wrote");
+            for (int i=0;i<(duo || manual?writes.length:4);i++) require(writes[i]>0,"no zero verification");
+        } else require(bench.writes()==0,"blocked mode wrote");
         return end;
     }
 
@@ -175,9 +201,17 @@ public final class Endurance implements InvocationHandler {
         NetworkConnectionHandler radio=NetworkConnectionHandler.getInstance();
         radio.simulateConnection(true);
         try {
-            Endurance auto=new Endurance(false,root);
+            if (args.length==2 && args[1].equals("--profiles")) {
+                new Endurance(new PracticeDrive(),root).run(0);
+                new Endurance(new PracticeManual(),root).run(0);
+                new Endurance(new Driver(),root).run(0);
+                System.out.println("Endurance PASS two named profiles + unverified Driver, no external STOP");
+                return;
+            }
+            require(args.length==1,"unknown trial");
+            Endurance auto=new Endurance(new MatchAuto(),root);
             long end=auto.run(0);
-            Endurance tele=new Endurance(true,root);
+            Endurance tele=new Endurance(new PracticeDuo(),root);
             long autoDeadline=auto.startNs+MatchTimer.AUTO_MS*1_000_000L;
             tele.run(autoDeadline+MatchTimer.TRANSITION_MS*1_000_000L);
             require(tele.startNs-end>=MatchTimer.TRANSITION_MS*1_000_000L,"short transition");

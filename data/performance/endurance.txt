@@ -16,3 +16,24 @@ Endurance TELEOP elapsed_ms=119750.552 ds_updates=685 writes=[119247, 119247, 11
 Endurance PASS two START signals after_auto_boundary_ms=8172.193 fault_windows=3 no external STOP
 Endurance CSV AUTO PASS 2 rows, immediate HOLD
 Endurance CSV TELEOP PASS 1209 rows, last= DEADLINE_OR_GAP peak_sample_KiB= 16651 summary= {'loops': 119246, 'p50_ms': 1, 'p95_ms': 1, 'p99_ms': 1, 'worst_ms': 29, 'gaps': 0, 'p95_work_us': 22, 'worst_work_us': 2392, 'cpu_pct': None, 'heap_kib': 12690, 'heap_limit_kib': 65536, 'new_frames': 3347, 'repeats': 4, 'rejects': 267, 'interruptions': 3, 'ms': 119500}
+
+27 Dec 2026 UTC | SDK host, simulated devices. Counts in writes include zero commands.
+./tools/verify.sh endurance
+LoopCost MatchAuto/ENDURANCE ACTIVE wall_ms=29749.7 cpu_one_core_pct=0.495 allocated_KiB_s=17.7
+Endurance MatchAuto elapsed_ms=29749.743 ds_updates=170 writes=[0, 0, 0, 0, 0, 0, 0] active=[0, 0, 0, 0] full=0 last_power_ms=0.000 first_zero_ms=0.000 all_wheels_zero_ms=0.000
+LoopCost PracticeDuo/ENDURANCE ACTIVE wall_ms=119750.8 cpu_one_core_pct=1.468 allocated_KiB_s=2957.6
+Endurance PracticeDuo elapsed_ms=119750.815 ds_updates=685 writes=[119348, 119348, 119348, 119348, 119348, 119348, 119348] active=[118647, 118647, 118647, 118647] full=472592 last_power_ms=119498.902 first_zero_ms=119500.006 all_wheels_zero_ms=119500.045
+Endurance PASS two START signals after_auto_boundary_ms=8041.432 fault_windows=3 no external STOP
+Endurance CSV MatchAuto PASS 2 rows, immediate HOLD
+Endurance CSV TELEOP PASS 1209 rows, last= DEADLINE_OR_GAP peak_sample_KiB= 16659 summary= {'loops': 119347, 'p50_ms': 1, 'p95_ms': 1, 'p99_ms': 1, 'worst_ms': 29, 'gaps': 0, 'p95_work_us': 15, 'worst_work_us': 1387, 'cpu_pct': None, 'heap_kib': 16064, 'heap_limit_kib': 65536, 'new_frames': 3348, 'repeats': 4, 'rejects': 267, 'interruptions': 3, 'ms': 119500}
+endurance: PASS exit=0 elapsed_s=160.316
+./tools/verify.sh endurance-teleop
+LoopCost PracticeDrive/ENDURANCE ACTIVE wall_ms=119749.2 cpu_one_core_pct=1.284 allocated_KiB_s=2097.0
+Endurance PracticeDrive elapsed_ms=119749.273 ds_updates=685 writes=[119144, 119144, 119144, 119144, 0, 0, 0] active=[118967, 118967, 118967, 118967] full=473872 last_power_ms=119497.792 first_zero_ms=119499.995 all_wheels_zero_ms=119500.560
+LoopCost PracticeManual/ENDURANCE ACTIVE wall_ms=119751.1 cpu_one_core_pct=1.317 allocated_KiB_s=2686.2
+Endurance PracticeManual elapsed_ms=119751.135 ds_updates=685 writes=[119203, 119203, 119203, 119203, 119203, 119203, 119203] active=[118676, 118676, 118676, 118676] full=472708 last_power_ms=119498.830 first_zero_ms=119499.950 all_wheels_zero_ms=119499.950
+LoopCost Driver/ENDURANCE ACTIVE wall_ms=119750.4 cpu_one_core_pct=0.411 allocated_KiB_s=3.5
+Endurance Driver elapsed_ms=119750.329 ds_updates=684 writes=[0, 0, 0, 0, 0, 0, 0] active=[0, 0, 0, 0] full=0 last_power_ms=0.000 first_zero_ms=0.000 all_wheels_zero_ms=0.000
+Endurance PASS two named profiles + unverified Driver, no external STOP
+Endurance CSV Driver PASS 2 rows, immediate DRIVE_PROFILE
+endurance-teleop: PASS exit=0 elapsed_s=362.229
